@@ -21,6 +21,7 @@ export function ProgrammaTab({ data, reload }: { data: Data; reload: () => Promi
   const [range, setRange] = useState<"week" | "month">("week");
   const [anchor, setAnchor] = useState<Date>(new Date());
   const [dlg, setDlg] = useState<{ abs?: Row; date?: string } | null>(null);
+  const [sdlg, setSdlg] = useState<{ ev?: Row; date?: string } | null>(null);
 
   const todayS = ymd(new Date());
   let d1: Date, d2: Date, rangeLabel: string;
@@ -93,6 +94,10 @@ export function ProgrammaTab({ data, reload }: { data: Data; reload: () => Promi
           <button className="btn ghost sm" onClick={next}>▶</button>
         </div>
 
+        <button className="btn ghost" style={{ marginBottom: 12 }} onClick={() => setSdlg({})}>
+          + Aggiungi una mia sessione
+        </button>
+
         {days.length === 0 && (
           <p className="muted" style={{ textAlign: "center", padding: "20px 0" }}>
             Niente in programma in questo periodo.
@@ -123,7 +128,7 @@ export function ProgrammaTab({ data, reload }: { data: Data; reload: () => Promi
                 </div>
               )}
               {day.evs.map((e: Row, j: number) => (
-                <EvRow key={j} e={e} absented={!!day.abs} />
+                <EvRow key={j} e={e} absented={!!day.abs} onEdit={(ev) => setSdlg({ ev })} />
               ))}
               {!day.abs && day.ds >= todayS && (
                 <button
@@ -181,7 +186,114 @@ export function ProgrammaTab({ data, reload }: { data: Data; reload: () => Promi
           reload={reload}
         />
       )}
+      {sdlg && (
+        <SessionDialog
+          G={G}
+          ev={sdlg.ev}
+          defaultDate={sdlg.date}
+          onClose={() => setSdlg(null)}
+          reload={reload}
+        />
+      )}
     </section>
+  );
+}
+
+const EV_TYPES = [
+  ["allenamento", "Allenamento"],
+  ["palestra", "Palestra"],
+  ["partita", "Partita"],
+  ["video", "Video"],
+  ["altro", "Altro"],
+];
+
+function SessionDialog({
+  G,
+  ev,
+  defaultDate,
+  onClose,
+  reload,
+}: {
+  G: Row;
+  ev?: Row;
+  defaultDate?: string;
+  onClose: () => void;
+  reload: () => Promise<void>;
+}) {
+  const today = ymd(new Date());
+  const [date, setDate] = useState(ev?.event_date || defaultDate || today);
+  const [type, setType] = useState(ev?.event_type || "allenamento");
+  const [title, setTitle] = useState(ev?.title || "");
+  const [start, setStart] = useState(ev?.start_time ? ev.start_time.slice(0, 5) : "");
+  const [end, setEnd] = useState(ev?.end_time ? ev.end_time.slice(0, 5) : "");
+  const [location, setLocation] = useState(ev?.location || "");
+  const [notes, setNotes] = useState(ev?.notes || "");
+  const [err, setErr] = useState("");
+
+  async function save() {
+    if (!date) { setErr("Metti la data."); return; }
+    if (!start || !end) { setErr("Metti ora inizio e fine (serve per calcolare il carico)."); return; }
+    if (start >= end) { setErr("L'ora di fine deve essere dopo l'inizio."); return; }
+    const payload = {
+      owner_id: G.owner_id, // il coach che possiede il portiere → la vede anche lui
+      goalie_id: G.id,
+      source: "atleta",
+      event_type: type,
+      title: title.trim() || null,
+      event_date: date,
+      start_time: start,
+      end_time: end,
+      location: location.trim() || null,
+      notes: notes.trim() || null,
+    };
+    const res = ev
+      ? await sb.from("calendar_events").update(payload).eq("id", ev.id)
+      : await sb.from("calendar_events").insert(payload);
+    if (res.error) { setErr(res.error.message); return; }
+    await reload();
+    onClose();
+  }
+
+  async function del() {
+    if (!ev) return;
+    if (!confirm("Eliminare questa sessione?")) return;
+    const { error } = await sb.from("calendar_events").delete().eq("id", ev.id);
+    if (error) { setErr(error.message); return; }
+    await reload();
+    onClose();
+  }
+
+  return (
+    <div className="dlg-overlay" onClick={onClose}>
+      <div className="dlg" onClick={(e) => e.stopPropagation()}>
+        <div className="dlg-h">{ev ? "Modifica la mia sessione" : "Nuova mia sessione"}</div>
+        <div className="dlg-b">
+          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+            Aggiungi un tuo allenamento o impegno. Dopo potrai valutarlo col Borg nel Diario.
+          </p>
+          <label className="fld"><div className="lab">Data</div><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          <label className="fld">
+            <div className="lab">Tipo</div>
+            <select value={type} onChange={(e) => setType(e.target.value)}>
+              {EV_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          <label className="fld"><div className="lab">Titolo (opz.)</div><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="es. Palestra forza" /></label>
+          <div style={{ display: "flex", gap: 10 }}>
+            <label className="fld" style={{ flex: 1 }}><div className="lab">Inizio</div><input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+            <label className="fld" style={{ flex: 1 }}><div className="lab">Fine</div><input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+          </div>
+          <label className="fld"><div className="lab">Luogo (opz.)</div><input value={location} onChange={(e) => setLocation(e.target.value)} /></label>
+          <label className="fld"><div className="lab">Note (opz.)</div><input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+          <div className="err">{err}</div>
+        </div>
+        <div className="dlg-f">
+          {ev && <button className="btn danger" style={{ flex: "none", padding: "12px 14px", width: "auto" }} onClick={del}>Elimina</button>}
+          <button className="btn ghost" onClick={onClose}>Annulla</button>
+          <button className="btn" onClick={save}>Salva</button>
+        </div>
+      </div>
+    </div>
   );
 }
 

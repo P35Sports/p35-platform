@@ -45,7 +45,7 @@ export function AthleteApp({
     const { data: g } = await sb
       .from("goalies")
       .select(
-        "id,full_name,last_name,category,extra_categories,year_of_birth,catches,consent_parent,person_id,online_coaching,club_id"
+        "id,owner_id,full_name,last_name,category,extra_categories,year_of_birth,catches,consent_parent,person_id,online_coaching,club_id"
       )
       .eq("user_id", userId)
       .maybeSingle();
