@@ -345,3 +345,310 @@ label.fld .lab {
   width: 100%;
   max-width: 380px;
 }
+
+/* ============================================================
+   Componenti del Journal (porting dal file Genesis)
+   ============================================================ */
+
+/* ---- Range input ---- */
+input[type="range"] {
+  -webkit-appearance: none;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  background: var(--panel2);
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-top: -10px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  border: 2px solid var(--panel-solid);
+}
+
+/* ---- Scale a faccine ---- */
+.scale {
+  margin: 0 0 18px;
+}
+.scale .lab {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 9px;
+}
+.scale .opts {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px;
+}
+.scale .opts button {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 9px 0 7px;
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.12s, background 0.12s;
+  filter: grayscale(0.55) opacity(0.72);
+  width: 100%;
+}
+.scale .opts button:active {
+  transform: scale(0.92);
+}
+.scale .opts button.on {
+  border-color: var(--gold);
+  background: rgba(203, 178, 122, 0.18);
+  filter: none;
+  transform: scale(1.06);
+  box-shadow: 0 4px 14px rgba(203, 178, 122, 0.22);
+}
+.scale .ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--mut);
+  margin-top: 6px;
+  padding: 0 2px;
+}
+
+/* ---- details extra ---- */
+details.extra {
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  padding: 4px 12px;
+  margin-bottom: 12px;
+}
+details.extra summary {
+  padding: 9px 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--mut);
+  cursor: pointer;
+  list-style: none;
+}
+details.extra summary::-webkit-details-marker {
+  display: none;
+}
+details.extra summary::before {
+  content: "＋ ";
+  color: var(--accent);
+}
+details.extra[open] summary::before {
+  content: "− ";
+}
+
+/* ---- Event rows ---- */
+.ev {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  background: var(--panel2);
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--ice);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  margin-bottom: 9px;
+}
+.ev.e-palestra {
+  border-left-color: var(--gym);
+}
+.ev.e-partita {
+  border-left-color: var(--game);
+}
+.ev.e-video {
+  border-left-color: var(--port);
+}
+.ev.e-scuola {
+  border-left-color: #8a93b5;
+}
+.ev .tm {
+  font-weight: 800;
+  min-width: 74px;
+  font-variant-numeric: tabular-nums;
+}
+.ev .ti {
+  font-weight: 700;
+}
+.ev .meta {
+  font-size: 12px;
+  color: var(--mut);
+}
+.ev.absented {
+  opacity: 0.55;
+  filter: grayscale(0.3);
+}
+
+/* ---- Pill types ---- */
+.t-allenamento {
+  background: rgba(58, 160, 209, 0.18);
+  color: var(--ice);
+}
+.t-palestra {
+  background: rgba(232, 161, 58, 0.18);
+  color: var(--gym);
+}
+.t-partita {
+  background: rgba(239, 90, 77, 0.18);
+  color: var(--game);
+}
+.t-video {
+  background: rgba(139, 108, 245, 0.2);
+  color: var(--port);
+}
+.t-off,
+.t-altro {
+  background: rgba(107, 122, 144, 0.22);
+  color: #aebccf;
+}
+.t-scuola {
+  background: rgba(138, 147, 181, 0.22);
+  color: #c3cbe6;
+}
+
+/* ---- Streak ring ---- */
+.ring-row {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.ring {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  flex: none;
+}
+.ring svg {
+  transform: rotate(-90deg);
+}
+.ring .ctr {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.ring .ctr b {
+  font-size: 22px;
+  font-weight: 800;
+}
+.ring .ctr span {
+  font-size: 9px;
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* ---- Borg session row ---- */
+.rpe {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+.rpe input {
+  width: 70px;
+}
+
+/* ---- Absences ---- */
+.absrow {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius-sm);
+  padding: 11px;
+  margin-bottom: 9px;
+}
+.absrow.med {
+  border-left-color: #f87171;
+}
+.absrow.naz {
+  border-left-color: var(--ice);
+}
+.absrow.sch {
+  border-left-color: #8a93b5;
+}
+
+/* ---- Day header ---- */
+.day-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 6px;
+  padding: 0 2px;
+}
+.day-h .dl {
+  font-weight: 800;
+  font-size: 14px;
+}
+.day-h .da {
+  font-size: 12px;
+  color: var(--mut);
+  text-transform: lowercase;
+}
+
+/* ---- Tab bar ---- */
+.tabbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: rgba(12, 21, 36, 0.85);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  z-index: 30;
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow-x: auto;
+}
+.tabbar button {
+  flex: 1 0 auto;
+  min-width: 56px;
+  background: none;
+  border: none;
+  color: var(--mut);
+  padding: 10px 4px 13px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.15s;
+}
+.tabbar button.active {
+  color: var(--gold);
+}
+.tabbar button.active::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 3px;
+  border-radius: 0 0 4px 4px;
+  background: var(--gold);
+}
+.tabbar .ic {
+  display: block;
+  font-size: 20px;
+  margin-bottom: 3px;
+}
+
+/* body padding so content clears the fixed tabbar */
+.athlete-body {
+  padding-bottom: 84px;
+}
