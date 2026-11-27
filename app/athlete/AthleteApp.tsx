@@ -120,7 +120,7 @@ export function AthleteApp({
           {tab === "valuta" && <ValutazioniTab data={data} />}
           {tab === "test" && <TestTab data={data} />}
           {tab === "risorse" && <RisorseTab data={data} />}
-          {tab === "profilo" && <ProfiloTab data={data} />}
+          {tab === "profilo" && <ProfiloTab data={data} reload={load} userId={userId} />}
           {tab === "stats" && <StatisticheTab data={data} />}
         </>
       )}
