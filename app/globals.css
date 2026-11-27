@@ -776,3 +776,150 @@ details.extra[open] summary::before {
   display: flex;
   gap: 8px;
 }
+
+/* ============================================================
+   Lato coach (layout desktop)
+   ============================================================ */
+.coach-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px 18px 40px;
+}
+.coach-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.coach-tabs {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.coach-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--mut);
+  padding: 8px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 13px;
+  transition: all 0.15s;
+}
+.coach-tab:hover {
+  color: var(--ink);
+  background: rgba(201, 165, 100, 0.05);
+}
+.coach-tab.active {
+  background: rgba(201, 165, 100, 0.1);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* calendario coach */
+.calgrid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(158px, 1fr);
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 10px;
+}
+.daycol {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  min-width: 158px;
+}
+.daycol.today {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold) inset;
+}
+.dayhdr {
+  font-weight: 800;
+  font-size: 12px;
+  color: var(--ink);
+  margin: 0 0 7px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+  text-transform: capitalize;
+  line-height: 1.3;
+}
+.dayhdr .d2 {
+  color: var(--mut);
+  font-weight: 700;
+  font-size: 11px;
+  display: block;
+}
+.cal-ev {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--off, #6b7a90);
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+.cal-ev:hover {
+  border-color: var(--accent2);
+}
+.cal-ev.e-allenamento { border-left-color: var(--ice); }
+.cal-ev.e-palestra { border-left-color: var(--gym); }
+.cal-ev.e-partita { border-left-color: var(--game); }
+.cal-ev.e-video { border-left-color: var(--port); }
+.cal-ev .tm {
+  font-weight: 800;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+.cal-ev .ti {
+  font-weight: 700;
+  font-size: 12px;
+  margin: 2px 0;
+}
+.cal-ev .meta {
+  color: var(--mut);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.weeknav {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.wk {
+  font-weight: 800;
+}
+.legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--mut);
+  margin-top: 8px;
+}
+.toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.toolbar .fld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--mut);
+}
+.toolbar select,
+.toolbar input {
+  width: auto;
+  min-width: 140px;
+}

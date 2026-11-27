@@ -1,0 +1,63 @@
+"use client";
+
+/* ============================================================
+   Lato coach — shell. Fase coach, fetta 1: Calendario reale,
+   resto dei tab come segnaposto. Letture/scritture sul DB esistente.
+   ============================================================ */
+
+import { useState } from "react";
+import { Wordmark } from "@/app/components/Wordmark";
+import { sb } from "./sb";
+import { Calendario } from "./Calendario";
+
+const TABS = [
+  { v: "cal", label: "Calendario" },
+  { v: "myprog", label: "Il mio programma" },
+  { v: "energia", label: "Energia" },
+  { v: "goalies", label: "Lista giocatori" },
+  { v: "partite", label: "Partite" },
+  { v: "stagione", label: "Season" },
+  { v: "pres", label: "Presenze" },
+  { v: "abs", label: "Assenze" },
+  { v: "risorse", label: "Risorse" },
+  { v: "profilo", label: "Profilo" },
+];
+
+export function CoachApp({ userId, userEmail }: { userId: string; userEmail: string }) {
+  const [tab, setTab] = useState("cal");
+
+  async function signOut() {
+    await sb.auth.signOut();
+    window.location.href = "/login";
+  }
+
+  return (
+    <div className="coach-shell">
+      <div className="coach-head">
+        <Wordmark section="PLANNING" />
+        <div className="coach-tabs">
+          {TABS.map((t) => (
+            <button
+              key={t.v}
+              className={"coach-tab" + (tab === t.v ? " active" : "")}
+              onClick={() => setTab(t.v)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div style={{ flex: 1 }} />
+        <span className="muted" style={{ fontSize: 12, fontFamily: "var(--font-mono)" }}>{userEmail}</span>
+        <button className="btn ghost sm" onClick={signOut}>Esci</button>
+      </div>
+
+      {tab === "cal" && <Calendario userId={userId} />}
+      {tab !== "cal" && (
+        <div className="card">
+          <h2>{TABS.find((t) => t.v === tab)?.label}</h2>
+          <p className="muted">In arrivo — questo modulo del Planner verrà portato nelle prossime fette.</p>
+        </div>
+      )}
+    </div>
+  );
+}
