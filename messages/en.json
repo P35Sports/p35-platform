@@ -1,0 +1,19 @@
+{
+  "app": {
+    "name": "P35 Platform"
+  },
+  "login": {
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "loading": "Signing in..."
+  },
+  "coach": {
+    "title": "Coach area",
+    "signout": "Sign out"
+  },
+  "athlete": {
+    "title": "Athlete area",
+    "signout": "Sign out"
+  }
+}

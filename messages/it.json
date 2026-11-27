@@ -1,0 +1,19 @@
+{
+  "app": {
+    "name": "P35 Platform"
+  },
+  "login": {
+    "email": "Email",
+    "password": "Password",
+    "submit": "Accedi",
+    "loading": "Accesso..."
+  },
+  "coach": {
+    "title": "Area coach",
+    "signout": "Esci"
+  },
+  "athlete": {
+    "title": "Area atleta",
+    "signout": "Esci"
+  }
+}
