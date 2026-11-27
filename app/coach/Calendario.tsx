@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DOW, MONTHS, ymd, addDays, startOfWeek } from "@/lib/dates";
 import { sb } from "./sb";
+import { ImportPdf } from "./ImportPdf";
 
 type Row = any;
 
@@ -24,6 +25,7 @@ export function Calendario({ userId }: { userId: string }) {
   const [fCat, setFCat] = useState("");
   const [fType, setFType] = useState("");
   const [dlg, setDlg] = useState<{ ev?: Row; date?: string } | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const weekEnd = addDays(weekStart, 6);
@@ -119,6 +121,7 @@ export function Calendario({ userId }: { userId: string }) {
               {EV_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </label>
+          <button className="btn ghost" onClick={() => setImportOpen(true)}>⤓ Importa PDF</button>
           <button className="btn" onClick={() => setDlg({})}>+ Evento</button>
         </div>
         <div className="legend">
@@ -180,6 +183,9 @@ export function Calendario({ userId }: { userId: string }) {
           onClose={() => setDlg(null)}
           reload={loadEvents}
         />
+      )}
+      {importOpen && (
+        <ImportPdf userId={userId} onClose={() => setImportOpen(false)} reload={loadEvents} />
       )}
     </section>
   );
