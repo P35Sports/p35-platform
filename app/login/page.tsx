@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { Wordmark } from "@/app/components/Wordmark";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,47 +23,57 @@ export default function LoginPage() {
     });
     setLoading(false);
     if (error) {
-      setError(error.message);
+      setError("Email o password non corretti.");
       return;
     }
-    // Il middleware smista alla sezione giusta in base a profiles.role.
     router.push("/");
     router.refresh();
   }
 
   return (
     <main className="center">
-      <form className="card" onSubmit={onSubmit}>
-        <div className="brand">
-          P<span>35</span> PLATFORM
+      <div style={{ width: "100%", maxWidth: 380 }}>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
+          <Wordmark section="PLATFORM" />
         </div>
-
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          type="email"
-          value={email}
-          autoComplete="email"
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          value={password}
-          autoComplete="current-password"
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-
-        <button type="submit" disabled={loading}>
-          {loading ? "Accesso..." : "Accedi"}
-        </button>
-
-        {error && <div className="err">{error}</div>}
-      </form>
+        <form className="card" onSubmit={onSubmit}>
+          <h2>Accedi</h2>
+          <label className="fld">
+            <div className="lab">Email</div>
+            <input
+              type="email"
+              value={email}
+              autoComplete="username"
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </label>
+          <label className="fld">
+            <div className="lab">Password</div>
+            <input
+              type="password"
+              value={password}
+              autoComplete="current-password"
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </label>
+          <button className="btn" type="submit" disabled={loading}>
+            {loading ? "Accesso…" : "Entra"}
+          </button>
+          {error && (
+            <div className="err" style={{ marginTop: 8 }}>
+              {error}
+            </div>
+          )}
+        </form>
+        <p
+          className="muted"
+          style={{ textAlign: "center", fontSize: 12 }}
+        >
+          Chiedi al tuo allenatore email e password.
+        </p>
+      </div>
     </main>
   );
 }

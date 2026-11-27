@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { Wordmark } from "@/app/components/Wordmark";
 
 export default async function AthleteHome() {
   const supabase = await createClient();
@@ -7,23 +8,32 @@ export default async function AthleteHome() {
   } = await supabase.auth.getUser();
 
   return (
-    <main className="center">
-      <div className="stub">
-        <div className="brand">
-          P<span>35</span> — AREA ATLETA
-        </div>
-        <h1 style={{ marginTop: 16 }}>Ciao!</h1>
-        <p>
-          Scheletro Fase 0. Qui andranno Oggi (il programma della giornata),
-          il diario e le tue statistiche. Sei loggato come{" "}
-          <strong>{user?.email}</strong>.
-        </p>
+    <div className="wrap">
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          margin: "16px 0 18px",
+        }}
+      >
+        <Wordmark section="JOURNAL" />
+        <div style={{ flex: 1 }} />
         <form action="/auth/signout" method="post">
-          <button className="signout" type="submit">
+          <button className="btn ghost sm" type="submit">
             Esci
           </button>
         </form>
       </div>
-    </main>
+
+      <div className="card">
+        <h2>Ciao!</h2>
+        <p className="muted">
+          Scheletro Fase 0. Qui andranno Oggi (il programma della giornata), il
+          diario e le tue statistiche. Sei loggato come{" "}
+          <span style={{ fontFamily: "var(--font-mono)" }}>{user?.email}</span>.
+        </p>
+      </div>
+    </div>
   );
 }
