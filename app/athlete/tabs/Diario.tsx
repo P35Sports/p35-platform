@@ -9,6 +9,7 @@ import {
   weekendRuleViolated,
 } from "../shared";
 import { sb } from "../sb";
+import { LoadFeedback } from "./LoadFeedback";
 
 const SCALES_MAIN = [
   { k: "sleepq", emo: ["😫", "😕", "😐", "🙂", "😄"], lo: "Malissimo", hi: "Benissimo", lab: "Come hai dormito?" },
@@ -150,6 +151,7 @@ export function DiarioTab({ data, reload }: { data: Data; reload: () => Promise<
 
   return (
     <section>
+      <LoadFeedback data={data} />
       <div className="card">
         <h2>Come stai oggi?</h2>
         <div className="muted" style={{ marginBottom: 16, fontSize: 13 }}>
