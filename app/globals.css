@@ -652,3 +652,127 @@ details.extra[open] summary::before {
 .athlete-body {
   padding-bottom: 84px;
 }
+
+/* ---- Game cards (vista partite, stile chiaro) ---- */
+.wix-card {
+  background: #f3eee2;
+  color: #17171c;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.wix-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  line-height: 1.25;
+}
+.wix-role {
+  display: inline-block;
+  background: #17171c;
+  color: #fff;
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  vertical-align: middle;
+  margin-left: 6px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+.wix-min {
+  display: inline-block;
+  background: #cbb27a;
+  color: #17171c;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  vertical-align: middle;
+  margin-left: 4px;
+  font-weight: 700;
+}
+.wix-date {
+  color: #5f6065;
+  font-size: 12px;
+  font-style: italic;
+  margin: 2px 0 10px;
+}
+.wix-watch {
+  display: block;
+  background: #cbb27a;
+  color: #fff;
+  text-decoration: none;
+  text-align: center;
+  padding: 10px;
+  border-radius: 6px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.wix-watch:hover {
+  background: #b59c62;
+}
+.wix-doc-row {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 4px 2px;
+  font-size: 13px;
+}
+.wix-doc-row a {
+  color: #17171c;
+  text-decoration: underline;
+  font-weight: 600;
+}
+.wix-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.wix-actions .btn {
+  background: transparent;
+  color: #17171c;
+  border: 1px solid #c0b495;
+  box-shadow: none;
+  width: auto;
+}
+
+/* ---- Dialog generico (overlay React) ---- */
+.dlg-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 8, 16, 0.66);
+  backdrop-filter: blur(3px);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.dlg {
+  background: var(--panel-solid);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  width: 95%;
+  max-width: 520px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+}
+.dlg-h {
+  padding: 15px 17px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 800;
+}
+.dlg-b {
+  padding: 14px 17px;
+  overflow: auto;
+}
+.dlg-f {
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+}

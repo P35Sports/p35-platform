@@ -17,6 +17,7 @@ import { ValutazioniTab } from "./tabs/Valutazioni";
 import { TestTab } from "./tabs/Test";
 import { RisorseTab } from "./tabs/Risorse";
 import { ProfiloTab } from "./tabs/Profilo";
+import { StatisticheTab } from "./tabs/Statistiche";
 
 const TABS = [
   { v: "oggi", ic: "📅", label: "Oggi" },
@@ -120,14 +121,7 @@ export function AthleteApp({
           {tab === "test" && <TestTab data={data} />}
           {tab === "risorse" && <RisorseTab data={data} />}
           {tab === "profilo" && <ProfiloTab data={data} />}
-          {tab === "stats" && (
-            <div className="card">
-              <h2>Statistiche</h2>
-              <p className="muted">
-                In arrivo nella prossima fetta (grafici bioritmo, radar skill, partite).
-              </p>
-            </div>
-          )}
+          {tab === "stats" && <StatisticheTab data={data} />}
         </>
       )}
 
