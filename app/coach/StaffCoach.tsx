@@ -153,10 +153,10 @@ export function StaffCoach({ userId }: { userId: string }) {
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           <h3 style={{ margin: 0 }}>Assistant coaches & disponibilità</h3>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <label className="fld" style={{ margin: 0 }}>Mese<input type="month" value={ym} onChange={(e) => setYm(e.target.value)} /></label>
             <button className="btn ghost sm" onClick={copyPrev}>Copia dal mese prec.</button>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
               <button className="btn ghost sm" onClick={duplicateForward}>Duplica nei prossimi</button>
               <input type="number" min={1} max={12} value={dupN} onChange={(e) => setDupN(parseInt(e.target.value) || 1)} style={{ width: 54 }} />
               <span className="muted" style={{ fontSize: 12 }}>mesi</span>
