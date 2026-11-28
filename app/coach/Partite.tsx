@@ -20,7 +20,6 @@ export function Partite({ userId }: { userId: string }) {
   const [incl, setIncl] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [gameDlg, setGameDlg] = useState<{ game: Row; conv: Row[] } | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const [cdr, setCdr] = useState<Row[]>([]);
   const weekEnd = addDays(weekStart, 6);
 
@@ -45,12 +44,10 @@ export function Partite({ userId }: { userId: string }) {
   useEffect(() => { load(); }, [load]);
 
   const games = events.filter((e) => e.event_type === "partita");
-  // Pool selezionabile dal menu: di default i convocabili del gruppo
-  // (category_default_roster.for_match della categoria della partita);
-  // con "mostra anche altri" si allarga a tutti i portieri.
-  const pool = (e: Row): Row[] => {
+  // Convocabili del gruppo: category_default_roster.for_match della
+  // categoria della partita (fallback: i miei, o il portiere assegnato).
+  const matchPool = (e: Row): Row[] => {
     if (e.goalie_id) return goalies.filter((g) => g.id === e.goalie_id);
-    if (showAll) return goalies;
     if (!e.category) return goalies.filter((g) => g.is_own);
     const ids = new Set(cdr.filter((r) => r.category === e.category && r.for_match).map((r) => r.goalie_id));
     return goalies.filter((g) => ids.has(g.id));
@@ -98,10 +95,6 @@ export function Partite({ userId }: { userId: string }) {
           Scegli i <b>convocati</b> per ogni partita. Un convocato viene automaticamente escluso dagli allenamenti
           dello stesso giorno.
         </p>
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginTop: 10, cursor: "pointer" }}>
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} style={{ width: "auto" }} />
-          Mostra anche altri portieri (oltre ai convocabili del gruppo)
-        </label>
       </div>
 
       {loading && <p className="muted">Caricamento…</p>}
@@ -110,7 +103,9 @@ export function Partite({ userId }: { userId: string }) {
       {games.map((game) => {
         const conv = convOf(game);
         const convCount = conv.length;
-        const addable = pool(game).filter((g) => !incl.has(g.id + "|" + game.id));
+        const groupIds = new Set(matchPool(game).map((g) => g.id));
+        const groupAdd = goalies.filter((g) => groupIds.has(g.id) && !incl.has(g.id + "|" + game.id));
+        const otherAdd = goalies.filter((g) => !groupIds.has(g.id) && !incl.has(g.id + "|" + game.id));
         return (
           <div key={game.id} className="card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
@@ -149,13 +144,22 @@ export function Partite({ userId }: { userId: string }) {
               {convCount === 0 && <span className="muted" style={{ fontSize: 12 }}>Nessun convocato.</span>}
               <select
                 value=""
-                onChange={(e) => { const g = addable.find((x) => x.id === e.target.value); if (g) toggle(g, game); }}
+                onChange={(e) => { const g = [...groupAdd, ...otherAdd].find((x) => x.id === e.target.value); if (g) toggle(g, game); }}
                 style={{ width: "auto" }}
               >
                 <option value="">+ Aggiungi convocato…</option>
-                {addable.map((g) => (
-                  <option key={g.id} value={g.id}>{g.full_name || g.last_name}</option>
-                ))}
+                {groupAdd.length > 0 && (
+                  <optgroup label="Convocabili del gruppo">
+                    {groupAdd.map((g) => (
+                      <option key={g.id} value={g.id}>{g.full_name || g.last_name}</option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Altri portieri">
+                  {otherAdd.map((g) => (
+                    <option key={g.id} value={g.id}>{g.full_name || g.last_name}{g.is_own ? " (mio)" : ""}</option>
+                  ))}
+                </optgroup>
               </select>
             </div>
           </div>
