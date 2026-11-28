@@ -3,7 +3,7 @@
 // Loop di ritorno del diario: cosa l'atleta vede subito dopo aver compilato.
 // Carico (sRPE) da session_feedback + readiness da daily_logs. Nessun DB change.
 import { useEffect, useState } from "react";
-import { ymd, addDays, DOWS } from "@/lib/dates";
+import { ymd, addDays, DOWS, MONTHS, parseYMD } from "@/lib/dates";
 import { type Data, type Row } from "../shared";
 import { sb } from "../sb";
 
@@ -12,23 +12,27 @@ const SRPE = (s: Row): number => (s.srpe != null ? s.srpe : (s.rpe || 0) * (s.du
 export function LoadFeedback({ data }: { data: Data }) {
   const { G, SESS, ALOGS } = data;
   const [readiness7, setReadiness7] = useState<(number | null)[]>([]);
+  const [coachNotes, setCoachNotes] = useState<Row[]>([]);
 
-  // readiness ultimi 7 giorni (rifetch quando cambia il numero di log → dopo un salvataggio)
+  // readiness + note del coach, ultimi 14 giorni (rifetch dopo un salvataggio)
   useEffect(() => {
     let active = true;
-    const from = ymd(addDays(new Date(), -7));
+    const from = ymd(addDays(new Date(), -14));
     sb.from("daily_logs")
-      .select("log_date,readiness")
+      .select("log_date,readiness,coach_comment")
       .eq("goalie_id", G.id)
       .gte("log_date", from)
+      .order("log_date", { ascending: false })
       .then(({ data: d }: { data: Row[] | null }) => {
         if (!active) return;
+        const rows = d || [];
         const map: Record<string, number> = {};
-        (d || []).forEach((r) => {
+        rows.forEach((r) => {
           if (r.readiness != null) map[r.log_date] = r.readiness;
         });
         const now = new Date();
         setReadiness7(Array.from({ length: 7 }, (_, i) => map[ymd(addDays(now, -(6 - i)))] ?? null));
+        setCoachNotes(rows.filter((r) => r.coach_comment && r.coach_comment.trim()).slice(0, 5));
       });
     return () => {
       active = false;
@@ -157,6 +161,32 @@ export function LoadFeedback({ data }: { data: Data }) {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {coachNotes.length > 0 && (
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line-soft)" }}>
+          <div className="muted" style={{ fontSize: 11, marginBottom: 8 }}>💬 Dal tuo coach</div>
+          {coachNotes.map((n) => {
+            const d = parseYMD(n.log_date);
+            return (
+              <div
+                key={n.log_date}
+                style={{
+                  background: "rgba(201,165,100,.1)",
+                  border: "1px solid var(--line)",
+                  borderRadius: "var(--radius-sm)",
+                  padding: "8px 11px",
+                  marginBottom: 6,
+                }}
+              >
+                <div className="muted" style={{ fontSize: 10, marginBottom: 2 }}>
+                  {DOWS[d.getDay()]} {d.getDate()} {MONTHS[d.getMonth()]}
+                </div>
+                <div style={{ fontSize: 13 }}>{n.coach_comment}</div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

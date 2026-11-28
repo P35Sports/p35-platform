@@ -30,7 +30,7 @@ export function Energia() {
       const [g, sf, dl, ab] = await Promise.all([
         sb.from("goalies").select("id,full_name,last_name,category").order("full_name"),
         sb.from("session_feedback").select("goalie_id,session_date,srpe,rpe,duration_min"),
-        sb.from("daily_logs").select("goalie_id,log_date,readiness,sleep_hours,sleep_quality,energy_morning,energy_evening,notes"),
+        sb.from("daily_logs").select("id,goalie_id,log_date,readiness,sleep_hours,sleep_quality,energy_morning,energy_evening,notes,coach_comment"),
         sb.from("absences").select("goalie_id,date_from,date_to,reason"),
       ]);
       setGoalies(g.data || []);
@@ -60,6 +60,17 @@ export function Energia() {
   const srpeDay = (ds: string) => sess.filter((s) => s.goalie_id === gid && s.session_date === ds).reduce((a, s) => a + SRPE(s), 0);
   const logDay = (ds: string) => logs.find((l) => l.goalie_id === gid && l.log_date === ds);
   const absDay = (ds: string) => abs.find((a) => a.goalie_id === gid && a.date_from <= ds && a.date_to >= ds);
+
+  async function saveComment(log: Row, text: string) {
+    const val = text.trim() || null;
+    if (val === (log.coach_comment || null)) return;
+    const { error } = await sb
+      .from("daily_logs")
+      .update({ coach_comment: val, coach_comment_at: new Date().toISOString() })
+      .eq("id", log.id);
+    if (error) { alert(error.message); return; }
+    setLogs((prev) => prev.map((l) => (l.id === log.id ? { ...l, coach_comment: val } : l)));
+  }
 
   function shift(dir: number) {
     const a = new Date(anchor);
@@ -164,7 +175,7 @@ export function Energia() {
             <div style={{ overflowX: "auto" }}>
               <table>
                 <thead>
-                  <tr><th>Giorno</th><th>Carico</th><th>Sonno</th><th>Qual.</th><th>E.matt</th><th>E.sera</th><th>Ready</th><th>Note</th></tr>
+                  <tr><th>Giorno</th><th>Carico</th><th>Sonno</th><th>Qual.</th><th>E.matt</th><th>E.sera</th><th>Ready</th><th>Note atleta</th><th>Nota coach →</th></tr>
                 </thead>
                 <tbody>
                   {days.map((ds) => {
@@ -182,6 +193,18 @@ export function Energia() {
                         <td>{(l && l.energy_evening) || "—"}</td>
                         <td>{(l && l.readiness) || "—"}</td>
                         <td className="muted">{ab ? "assente: " + ab.reason : l && l.notes ? l.notes : ""}</td>
+                        <td>
+                          {l ? (
+                            <input
+                              defaultValue={l.coach_comment || ""}
+                              placeholder="rispondi all'atleta…"
+                              onBlur={(e) => saveComment(l, e.target.value)}
+                              style={{ minWidth: 160, fontSize: 12 }}
+                            />
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
