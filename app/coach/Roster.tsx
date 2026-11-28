@@ -8,7 +8,7 @@
    ============================================================ */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo, useState } from "react";
-import { parseYMD } from "@/lib/dates";
+import { parseYMD, isMinor } from "@/lib/dates";
 import { sb } from "./sb";
 
 type Row = any;
@@ -32,6 +32,7 @@ export function Roster({ userId }: { userId: string }) {
   const [cat, setCat] = useState("");
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
+  const [acctGoalie, setAcctGoalie] = useState<Row | null>(null);
 
   useEffect(() => {
     sb.from("goalies")
@@ -154,6 +155,8 @@ export function Roster({ userId }: { userId: string }) {
                     <td>
                       {g.user_id ? (
                         <span style={{ background: "rgba(57,192,138,.16)", color: "var(--ok)", padding: "1px 7px", borderRadius: 999, fontSize: 11, fontWeight: 700 }}>collegato</span>
+                      ) : owned ? (
+                        <button className="btn ghost sm" onClick={() => setAcctGoalie(g)}>Crea account</button>
                       ) : (
                         <span className="muted">—</span>
                       )}
@@ -165,6 +168,114 @@ export function Roster({ userId }: { userId: string }) {
           </table>
         </div>
       )}
+
+      {acctGoalie && (
+        <AccountDialog
+          g={acctGoalie}
+          onClose={() => setAcctGoalie(null)}
+          onCreated={(uid, consent) =>
+            setGoalies((prev) =>
+              prev.map((x) => (x.id === acctGoalie.id ? { ...x, user_id: uid, consent_parent: consent ? true : x.consent_parent } : x))
+            )
+          }
+        />
+      )}
     </section>
+  );
+}
+
+function AccountDialog({
+  g,
+  onClose,
+  onCreated,
+}: {
+  g: Row;
+  onClose: () => void;
+  onCreated: (userId: string, consent: boolean) => void;
+}) {
+  const minor = isMinor(g.year_of_birth);
+  const [email, setEmail] = useState("");
+  const [consent, setConsent] = useState(!!g.consent_parent);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ email: string; password: string } | null>(null);
+  const [copyMsg, setCopyMsg] = useState("");
+
+  async function create() {
+    setErr("");
+    if (!email || !/.+@.+\..+/.test(email)) { setErr("Email non valida"); return; }
+    if (minor && !consent) { setErr("Serve il consenso dei genitori per un minorenne"); return; }
+    setBusy(true);
+    const { data, error } = await sb.functions.invoke("create-athlete", {
+      body: { goalie_id: g.id, email, consent, full_name: g.full_name || g.last_name },
+    });
+    setBusy(false);
+    const e = error?.message || (data as any)?.error;
+    if (e) { setErr(e); return; }
+    const d = data as any;
+    if (consent) {
+      await sb.from("goalies").update({ consent_parent: true, consent_date: new Date().toISOString().slice(0, 10) }).eq("id", g.id);
+    }
+    onCreated(d.user_id, consent);
+    setResult({ email: d.email || email, password: d.password_once || "" });
+  }
+
+  async function copy() {
+    if (!result) return;
+    const txt = `Email: ${result.email}\nPassword: ${result.password}\nDiario: https://p35-platform-e7b1.vercel.app`;
+    try {
+      await navigator.clipboard.writeText(txt);
+      setCopyMsg("Copiato ✓ — incollalo subito nella mail al portiere.");
+    } catch {
+      setCopyMsg("Copia manualmente email e password qui sotto.");
+    }
+  }
+
+  return (
+    <div className="dlg-overlay" onClick={onClose}>
+      <div className="dlg" onClick={(e) => e.stopPropagation()}>
+        <div className="dlg-h">Crea account atleta — {g.full_name || g.last_name}</div>
+        <div className="dlg-b">
+          {!result ? (
+            <>
+              <label className="fld"><div className="lab">Email del portiere</div><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="portiere@esempio.com" /></label>
+              {minor && (
+                <>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "6px 0" }}>
+                    <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ width: 18, height: 18 }} />
+                    Consenso dei genitori ottenuto
+                  </label>
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    Minorenne: spunta il consenso solo se l&apos;hai davvero ottenuto dai genitori. Senza consenso l&apos;account si crea ma il diario resta bloccato.
+                  </div>
+                </>
+              )}
+              <div className="err">{err}</div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontWeight: 800, color: "var(--ok)", marginBottom: 8 }}>Account creato ✓</div>
+              <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+                Consegna queste credenziali al portiere. La password è mostrata <b>una volta sola</b> — copiala ora.
+              </p>
+              <label className="fld"><div className="lab">Email</div><input readOnly value={result.email} /></label>
+              <label className="fld"><div className="lab">Password (una tantum)</div><input readOnly value={result.password} /></label>
+              <button className="btn" onClick={copy}>Copia credenziali</button>
+              <div className="ok" style={{ marginTop: 8 }}>{copyMsg}</div>
+            </>
+          )}
+        </div>
+        <div className="dlg-f">
+          {!result ? (
+            <>
+              <button className="btn ghost" onClick={onClose}>Annulla</button>
+              <button className="btn" onClick={create} disabled={busy}>{busy ? "Creo…" : "Crea"}</button>
+            </>
+          ) : (
+            <button className="btn" onClick={onClose}>Fatto</button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
