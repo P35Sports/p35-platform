@@ -36,6 +36,7 @@ export function StaffCoach({ userId }: { userId: string }) {
 
   // form nuovo coach
   const [nName, setNName] = useState(""); const [nRole, setNRole] = useState(""); const [nColor, setNColor] = useState("#3d9be1");
+  const [dupN, setDupN] = useState(3);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -96,6 +97,27 @@ export function StaffCoach({ userId }: { userId: string }) {
     setTimeout(() => setMsg(""), 3000);
   }
 
+  function duplicateForward() {
+    const n = Math.max(1, Math.min(12, dupN || 1));
+    const [y, m] = ym.split("-").map(Number);
+    const targets: string[] = [];
+    for (let k = 1; k <= n; k++) {
+      const d = new Date(y, m - 1 + k, 1);
+      targets.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
+    }
+    let count = 0;
+    setCoaches((p) => p.map((c) => {
+      const cur = c.monthly?.[ym];
+      if (!cur || !cur.length) return c;
+      count++;
+      const monthly = { ...(c.monthly || {}) };
+      targets.forEach((t) => { monthly[t] = cur.map((s) => ({ ...s })); });
+      return { ...c, monthly };
+    }));
+    setMsg(count ? `Orari di ${ym} duplicati in ${targets.length} mesi (${targets[0]}…${targets[targets.length - 1]}) per ${count} coach — ricorda di salvare` : "Nessun orario in questo mese da duplicare");
+    setTimeout(() => setMsg(""), 4000);
+  }
+
   async function save() {
     setMsg("Salvataggio…");
     // ricostruisci facByCat dai tre campi
@@ -134,6 +156,11 @@ export function StaffCoach({ userId }: { userId: string }) {
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <label className="fld" style={{ margin: 0 }}>Mese<input type="month" value={ym} onChange={(e) => setYm(e.target.value)} /></label>
             <button className="btn ghost sm" onClick={copyPrev}>Copia dal mese prec.</button>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <button className="btn ghost sm" onClick={duplicateForward}>Duplica nei prossimi</button>
+              <input type="number" min={1} max={12} value={dupN} onChange={(e) => setDupN(parseInt(e.target.value) || 1)} style={{ width: 54 }} />
+              <span className="muted" style={{ fontSize: 12 }}>mesi</span>
+            </span>
           </div>
         </div>
         <p className="muted" style={{ fontSize: 12, margin: "6px 0 10px" }}>
