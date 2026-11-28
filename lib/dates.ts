@@ -72,6 +72,12 @@ export function thisYear(): number {
   return new Date().getFullYear();
 }
 
+// Giorno della settimana ISO: 1=lunedì ... 7=domenica
+export function isoWeekday(d: Date): number {
+  const w = d.getDay(); // 0=dom..6=sab
+  return w === 0 ? 7 : w;
+}
+
 export function isMinor(year?: number | null): boolean {
   return !!year && thisYear() - year < 18;
 }

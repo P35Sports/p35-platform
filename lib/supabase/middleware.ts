@@ -18,16 +18,19 @@ type CookieToSet = { name: string; value: string; options: CookieOptions };
  * TODO perf: oggi sono fino a 3 query per richiesta; in futuro sostituire con
  * una funzione DB `is_athlete()` (RPC, 1 round-trip) o un claim di sessione.
  */
-async function resolveIsAthlete(
+type Role = "athlete" | "assistant" | "coach";
+
+async function resolveRole(
   supabase: ReturnType<typeof createServerClient>,
   userId: string
-): Promise<boolean> {
+): Promise<Role> {
+  // ATLETA: login collegato a un portiere
   const { data: g1 } = await supabase
     .from("goalies")
     .select("id")
     .eq("user_id", userId)
     .limit(1);
-  if (g1 && g1.length) return true;
+  if (g1 && g1.length) return "athlete";
   const { data: p } = await supabase
     .from("persons")
     .select("id")
@@ -39,9 +42,18 @@ async function resolveIsAthlete(
       .select("id")
       .eq("person_id", p[0].id)
       .limit(1);
-    if (g2 && g2.length) return true;
+    if (g2 && g2.length) return "athlete";
   }
-  return false;
+  // ASSISTENTE: membro del club con ruolo assistant_coach
+  const { data: a } = await supabase
+    .from("club_members")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("role", "assistant_coach")
+    .limit(1);
+  if (a && a.length) return "assistant";
+  // Altrimenti staff/coach (head coach, team manager)
+  return "coach";
 }
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -82,8 +94,8 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user) {
-    const isAthlete = await resolveIsAthlete(supabase, user.id);
-    const home = isAthlete ? "/athlete" : "/coach";
+    const role = await resolveRole(supabase, user.id);
+    const home = role === "athlete" ? "/athlete" : role === "assistant" ? "/assistant" : "/coach";
 
     // Root -> smistamento
     if (path === "/") {
@@ -92,17 +104,20 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    // Area coach non accessibile agli atleti
-    if (path.startsWith("/coach") && isAthlete) {
+    // Ogni area è riservata al proprio ruolo
+    if (path.startsWith("/coach") && role !== "coach") {
       const url = request.nextUrl.clone();
-      url.pathname = "/athlete";
+      url.pathname = home;
       return NextResponse.redirect(url);
     }
-
-    // Area atleta non accessibile allo staff
-    if (path.startsWith("/athlete") && !isAthlete) {
+    if (path.startsWith("/athlete") && role !== "athlete") {
       const url = request.nextUrl.clone();
-      url.pathname = "/coach";
+      url.pathname = home;
+      return NextResponse.redirect(url);
+    }
+    if (path.startsWith("/assistant") && role !== "assistant") {
+      const url = request.nextUrl.clone();
+      url.pathname = home;
       return NextResponse.redirect(url);
     }
   }
