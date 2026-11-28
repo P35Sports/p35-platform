@@ -55,9 +55,17 @@ export function Presenze({ userId }: { userId: string }) {
 
   // Appartenenza dal roster di gruppo (category_default_roster):
   // allenamenti → for_training, partite → for_match.
+  // Eccezione GA (goalie academy di fascia, es. "U16 GA"): tutti i
+  // portieri del club della stessa fascia d'età, non il roster di gruppo.
   const catGoalies = (e: Row): Row[] => {
     if (e.goalie_id) return goalies.filter((g) => g.id === e.goalie_id);
     if (!e.category) return [];
+    if (/\bGA\b/i.test(e.category) && e.event_type !== "partita") {
+      const age = (e.category.match(/U\d+/i) || [])[0];
+      if (!age) return [];
+      const a = age.toUpperCase();
+      return goalies.filter((g) => g.club_id && (g.category || "").toUpperCase().startsWith(a));
+    }
     const field = e.event_type === "partita" ? "for_match" : "for_training";
     const ids = new Set(cdr.filter((r) => r.category === e.category && r[field]).map((r) => r.goalie_id));
     return goalies.filter((g) => ids.has(g.id));
