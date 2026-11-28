@@ -1,10 +1,11 @@
 "use client";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { DOW, MONTHS, ymd, addDays, startOfWeek } from "@/lib/dates";
 import { sb } from "./sb";
 import { ImportPdf } from "./ImportPdf";
+import { coachCovers, type Coach, type FacByCat } from "@/lib/coverage";
 
 type Row = any;
 
@@ -27,6 +28,9 @@ export function Calendario({ userId }: { userId: string }) {
   const [dlg, setDlg] = useState<{ ev?: Row; date?: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [coaches, setCoaches] = useState<Coach[]>([]);
+  const [facByCat, setFacByCat] = useState<FacByCat>({});
+  const [covCoach, setCovCoach] = useState("");
 
   const weekEnd = addDays(weekStart, 6);
 
@@ -52,6 +56,15 @@ export function Calendario({ userId }: { userId: string }) {
       .order("full_name")
       .then(({ data }: { data: Row[] | null }) => setGoalies(data || []));
   }, []);
+
+  useEffect(() => {
+    sb.from("profiles").select("prefs").eq("id", userId).maybeSingle()
+      .then(({ data }: { data: Row | null }) => {
+        const p = data?.prefs || {};
+        setCoaches(p.coaches || []);
+        setFacByCat(p.facByCat || {});
+      });
+  }, [userId]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -121,6 +134,15 @@ export function Calendario({ userId }: { userId: string }) {
               {EV_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </label>
+          {coaches.length > 0 && (
+            <label className="fld">
+              Copertura coach
+              <select value={covCoach} onChange={(e) => setCovCoach(e.target.value)}>
+                <option value="">— copertura coach —</option>
+                {coaches.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+          )}
           <button className="btn ghost sm" onClick={() => setImportOpen(true)}>⤓ PDF</button>
           <button className="btn sm" onClick={() => setDlg({})}>+ Evento</button>
         </div>
@@ -131,6 +153,16 @@ export function Calendario({ userId }: { userId: string }) {
           <span className="pill t-video">video</span>
           <span className="pill t-off">off</span>
         </div>
+        {coaches.length > 0 && (
+          <div className="legend" style={{ marginTop: 2 }}>
+            <span className="muted" style={{ fontSize: 11 }}>Copertura:</span>
+            {coaches.map((c) => (
+              <span key={c.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+                <span style={{ width: 10, height: 10, borderRadius: "50%", background: c.color || "#888", display: "inline-block" }} />{c.name}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -146,21 +178,37 @@ export function Calendario({ userId }: { userId: string }) {
               {day.events.length === 0 && (
                 <div className="muted" style={{ fontSize: 11, padding: "4px 2px" }}>—</div>
               )}
-              {day.events.map((e) => (
-                <button key={e.id} className={"cal-ev e-" + e.event_type} onClick={() => setDlg({ ev: e })}>
-                  <div className="tm">
-                    {(e.start_time || "").slice(0, 5)}
-                    {e.end_time ? "–" + e.end_time.slice(0, 5) : ""}
-                  </div>
-                  <div className="ti">{e.title || e.category || e.event_type}</div>
-                  <div className="meta">
-                    <span className={"pill t-" + e.event_type}>{e.event_type}</span>
-                    {e.category ? " · " + e.category : ""}
-                    {e.location ? " · " + e.location : ""}
-                    {e.source === "atleta" ? " · (atleta)" : ""}
-                  </div>
-                </button>
-              ))}
+              {day.events.map((e) => {
+                const covs = coaches.length ? coaches.filter((c) => coachCovers(c, e, day.d, facByCat)) : [];
+                const selCov = covCoach ? coaches.find((c) => c.id === covCoach) : null;
+                const selCovers = selCov ? coachCovers(selCov, e, day.d, facByCat) : false;
+                const covStyle: CSSProperties = selCov
+                  ? (selCovers ? { boxShadow: `inset 0 0 0 2px ${selCov.color || "#888"}` } : { opacity: 0.4 })
+                  : {};
+                return (
+                  <button key={e.id} className={"cal-ev e-" + e.event_type} style={covStyle} onClick={() => setDlg({ ev: e })}>
+                    <div className="tm">
+                      {(e.start_time || "").slice(0, 5)}
+                      {e.end_time ? "–" + e.end_time.slice(0, 5) : ""}
+                    </div>
+                    <div className="ti">{e.title || e.category || e.event_type}</div>
+                    <div className="meta">
+                      <span className={"pill t-" + e.event_type}>{e.event_type}</span>
+                      {e.category ? " · " + e.category : ""}
+                      {e.location ? " · " + e.location : ""}
+                      {e.source === "atleta" ? " · (atleta)" : ""}
+                    </div>
+                    {covs.length > 0 && (
+                      <div style={{ marginTop: 3 }}>
+                        <span className="muted" style={{ fontSize: 9 }}>cop.</span>
+                        {covs.map((c) => (
+                          <span key={c.id} title={c.name} style={{ display: "inline-block", width: 9, height: 9, borderRadius: "50%", background: c.color || "#888", marginLeft: 3, verticalAlign: "middle" }} />
+                        ))}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
               <button
                 className="btn ghost sm"
                 style={{ width: "100%", marginTop: 4 }}
