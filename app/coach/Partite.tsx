@@ -20,13 +20,14 @@ export function Partite({ userId }: { userId: string }) {
   const [incl, setIncl] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [gameDlg, setGameDlg] = useState<{ game: Row; conv: Row[] } | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const weekEnd = addDays(weekStart, 6);
 
   const load = useCallback(async () => {
     setLoading(true);
     const [ev, g] = await Promise.all([
       sb.from("calendar_events").select("id,event_date,event_type,category,goalie_id,title,opponent,start_time,location").gte("event_date", ymd(weekStart)).lte("event_date", ymd(weekEnd)).order("start_time"),
-      sb.from("goalies").select("id,full_name,last_name,category,extra_categories").is("merged_into", null).order("full_name"),
+      sb.from("goalies").select("id,full_name,last_name,category,extra_categories,is_own,club_id").is("merged_into", null).order("full_name"),
     ]);
     setEvents(ev.data || []);
     setGoalies(g.data || []);
@@ -41,11 +42,17 @@ export function Partite({ userId }: { userId: string }) {
   useEffect(() => { load(); }, [load]);
 
   const games = events.filter((e) => e.event_type === "partita");
-  const catGoalies = (e: Row): Row[] => {
+  // Pool selezionabile dal menu: di default solo i MIEI portieri;
+  // con "mostra anche altri" si allarga a tutta la categoria (o tutti).
+  const pool = (e: Row): Row[] => {
     if (e.goalie_id) return goalies.filter((g) => g.id === e.goalie_id);
+    if (!showAll) return goalies.filter((g) => g.is_own);
     if (!e.category) return goalies;
     return goalies.filter((g) => g.category === e.category || (g.extra_categories || []).includes(e.category));
   };
+  // Convocati già selezionati: sempre dalla lista completa, così un
+  // convocato che non è "mio" resta visibile anche fuori dal pool.
+  const convOf = (game: Row): Row[] => goalies.filter((g) => incl.has(g.id + "|" + game.id));
   const sameDayTrainings = (game: Row): Row[] =>
     events.filter((e) => e.event_date === game.event_date && ["allenamento", "palestra"].includes(e.event_type));
 
@@ -86,14 +93,19 @@ export function Partite({ userId }: { userId: string }) {
           Scegli i <b>convocati</b> per ogni partita. Un convocato viene automaticamente escluso dagli allenamenti
           dello stesso giorno.
         </p>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginTop: 10, cursor: "pointer" }}>
+          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} style={{ width: "auto" }} />
+          Mostra anche altri portieri (non solo i miei)
+        </label>
       </div>
 
       {loading && <p className="muted">Caricamento…</p>}
       {!loading && games.length === 0 && <div className="card muted">Nessuna partita in questa settimana.</div>}
 
       {games.map((game) => {
-        const gs = catGoalies(game);
-        const convCount = gs.filter((g) => incl.has(g.id + "|" + game.id)).length;
+        const conv = convOf(game);
+        const convCount = conv.length;
+        const addable = pool(game).filter((g) => !incl.has(g.id + "|" + game.id));
         return (
           <div key={game.id} className="card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
@@ -105,11 +117,11 @@ export function Partite({ userId }: { userId: string }) {
                 <span className="muted" style={{ fontSize: 12 }}>
                   {(game.start_time || "").slice(0, 5)}{game.category ? " · " + game.category : ""}{game.location ? " · " + game.location : ""} — {convCount} convocati
                 </span>
-                <button className="btn ghost sm" onClick={() => setGameDlg({ game, conv: gs.filter((g) => incl.has(g.id + "|" + game.id)) })}>📂 Apri / materiali</button>
+                <button className="btn ghost sm" onClick={() => setGameDlg({ game, conv })}>📂 Apri / materiali</button>
               </div>
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
-              {gs.filter((g) => incl.has(g.id + "|" + game.id)).map((g) => (
+              {conv.map((g) => (
                 <button
                   key={g.id}
                   onClick={() => toggle(g, game)}
@@ -132,11 +144,11 @@ export function Partite({ userId }: { userId: string }) {
               {convCount === 0 && <span className="muted" style={{ fontSize: 12 }}>Nessun convocato.</span>}
               <select
                 value=""
-                onChange={(e) => { const g = gs.find((x) => x.id === e.target.value); if (g) toggle(g, game); }}
+                onChange={(e) => { const g = addable.find((x) => x.id === e.target.value); if (g) toggle(g, game); }}
                 style={{ width: "auto" }}
               >
                 <option value="">+ Aggiungi convocato…</option>
-                {gs.filter((g) => !incl.has(g.id + "|" + game.id)).map((g) => (
+                {addable.map((g) => (
                   <option key={g.id} value={g.id}>{g.full_name || g.last_name}</option>
                 ))}
               </select>
