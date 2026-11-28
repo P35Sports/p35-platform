@@ -1,236 +1,244 @@
 "use client";
 
 /* ============================================================
-   Staff (coach) — gestione assistenti e disponibilità.
-   - Crea account assistente (edge function create-staff).
-   - Elenca lo staff del club.
-   - Per i prossimi allenamenti ghiaccio, mostra chi è
-     disponibile (da staff_schedule + eccezioni).
+   Staff / Assistant coaches & disponibilità (coach).
+   Modello del planner P35: i coach vivono in profiles.prefs.coaches,
+   le strutture per categoria in profiles.prefs.facByCat.
+   Disponibilità MENSILE (giorno/orario/struttura) + assenze puntuali.
+   Anteprima "Copertura" sui prossimi allenamenti ghiaccio.
    ============================================================ */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useState } from "react";
-import { DOW, MONTHS, ymd, addDays, isoWeekday } from "@/lib/dates";
+import { DOW, MONTHS, ymd as ymdDate, addDays } from "@/lib/dates";
 import { sb } from "./sb";
+import { FACILITIES, coachCovers, type Coach, type FacByCat } from "@/lib/coverage";
 
 type Row = any;
+const WD_FULL = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"]; // JS getDay index
 
-function hm(t: string | null): number | null {
-  if (!t) return null;
-  const [h, m] = t.slice(0, 5).split(":").map(Number);
-  return h * 60 + m;
+function nowYm(): string {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 }
-function overlaps(aS: number, aE: number, bS: number | null, bE: number | null): boolean {
-  // blocco senza orari (null) = tutto il giorno
-  if (bS === null || bE === null) return true;
-  return aS < bE && bS < aE;
+function catsForFac(fbc: FacByCat, f: string): string {
+  return Object.keys(fbc).filter((c) => Array.isArray(fbc[c]) && fbc[c].includes(f)).join(", ");
 }
 
 export function StaffCoach({ userId }: { userId: string }) {
-  const [clubId, setClubId] = useState<string>("");
-  const [staff, setStaff] = useState<Row[]>([]);
-  const [sched, setSched] = useState<Row[]>([]);
-  const [exc, setExc] = useState<Row[]>([]);
+  const [profile, setProfile] = useState<Row | null>(null);
+  const [coaches, setCoaches] = useState<Coach[]>([]);
+  const [facByCat, setFacByCat] = useState<FacByCat>({});
+  const [sig, setSig] = useState(""); const [cor, setCor] = useState(""); const [res, setRes] = useState("");
+  const [ym, setYm] = useState(nowYm());
   const [iceEvents, setIceEvents] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dlg, setDlg] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  // form nuovo coach
+  const [nName, setNName] = useState(""); const [nRole, setNRole] = useState(""); const [nColor, setNColor] = useState("#3d9be1");
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data: me } = await sb.from("club_members").select("club_id").eq("user_id", userId).in("role", ["head_coach", "team_manager"]).maybeSingle();
-    const cid = me?.club_id || "";
-    setClubId(cid);
-    if (!cid) { setLoading(false); return; }
-    const from = ymd(new Date());
-    const to = ymd(addDays(new Date(), 14));
-    const [st, sc, ex, ev] = await Promise.all([
-      sb.from("club_members").select("user_id, role, display_name").eq("club_id", cid).in("role", ["assistant_coach", "team_manager", "coach"]).order("display_name"),
-      sb.from("staff_schedule").select("owner_id, weekday, start_time, end_time, label, active").eq("club_id", cid),
-      sb.from("staff_schedule_exception").select("owner_id, on_date, start_time, end_time, status").eq("club_id", cid).gte("on_date", from).lte("on_date", to),
-      sb.from("calendar_events").select("id, event_date, start_time, end_time, title, category").eq("club_id", cid).eq("event_type", "allenamento").gte("event_date", from).lte("event_date", to).order("event_date").order("start_time"),
+    const [{ data: p }, me] = await Promise.all([
+      sb.from("profiles").select("id, full_name, prefs").eq("id", userId).maybeSingle(),
+      sb.from("club_members").select("club_id").eq("user_id", userId).in("role", ["head_coach", "team_manager"]).maybeSingle(),
     ]);
-    setStaff(st.data || []);
-    setSched(sc.data || []);
-    setExc(ex.data || []);
-    setIceEvents(ev.data || []);
+    setProfile(p || null);
+    const prefs = p?.prefs || {};
+    setCoaches(prefs.coaches || []);
+    const fbc = prefs.facByCat || {};
+    setFacByCat(fbc);
+    setSig(catsForFac(fbc, "Sigirino")); setCor(catsForFac(fbc, "Cornèr")); setRes(catsForFac(fbc, "Reseghina"));
+    const cid = me?.data?.club_id;
+    if (cid) {
+      const from = ymdDate(new Date()), to = ymdDate(addDays(new Date(), 21));
+      const { data: ev } = await sb.from("calendar_events")
+        .select("id,event_date,event_type,category,title,start_time,end_time,location")
+        .eq("club_id", cid).eq("event_type", "allenamento").gte("event_date", from).lte("event_date", to)
+        .order("event_date").order("start_time");
+      setIceEvents(ev || []);
+    }
     setLoading(false);
   }, [userId]);
 
   useEffect(() => { load(); }, [load]);
 
-  // disponibilità di uno staff per una sessione (data + orario)
-  function available(ownerId: string, e: Row): boolean {
-    const s = hm(e.start_time) ?? 0;
-    const en = hm(e.end_time) ?? (s + 90);
-    const isoW = isoWeekday(new Date(e.event_date + "T00:00:00"));
-    // eccezioni del giorno
-    const dayExc = exc.filter((x) => x.owner_id === ownerId && x.on_date === e.event_date);
-    const busyEx = dayExc.filter((x) => x.status === "busy").some((x) => overlaps(s, en, hm(x.start_time), hm(x.end_time)));
-    if (busyEx) return false;
-    const freeEx = dayExc.filter((x) => x.status === "free").some((x) => overlaps(s, en, hm(x.start_time), hm(x.end_time)));
-    if (freeEx) return true;
-    // ricorrenti
-    const busyRec = sched.filter((x) => x.owner_id === ownerId && x.active && x.weekday === isoW)
-      .some((x) => overlaps(s, en, hm(x.start_time), hm(x.end_time)));
-    return !busyRec;
+  function patchCoach(i: number, patch: Partial<Coach>) {
+    setCoaches((p) => p.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  }
+  function slotsOf(c: Coach): any[] { return (c.monthly && c.monthly[ym]) || []; }
+  function setSlots(i: number, slots: any[]) {
+    setCoaches((p) => p.map((c, j) => (j === i ? { ...c, monthly: { ...(c.monthly || {}), [ym]: slots } } : c)));
   }
 
-  // uno staff ha orari inseriti?
-  const hasSchedule = (ownerId: string) =>
-    sched.some((x) => x.owner_id === ownerId) || exc.some((x) => x.owner_id === ownerId);
+  function addCoach() {
+    if (!nName.trim()) return;
+    setCoaches((p) => [...p, { id: "c" + Date.now().toString(36), name: nName.trim(), role: nRole.trim(), color: nColor, monthly: {}, absences: [] }]);
+    setNName(""); setNRole("");
+  }
+  function addSelf() {
+    if (coaches.some((c) => c.self)) { alert("Sei già nella lista."); return; }
+    setCoaches((p) => [{ id: "me", name: profile?.full_name || "Io", role: "Head coach", color: "#e4322f", self: true, allPort: true, alwaysAvail: true, monthly: {}, absences: [] }, ...p]);
+  }
+  function removeCoach(i: number) { if (confirm("Rimuovere questo coach?")) setCoaches((p) => p.filter((_, j) => j !== i)); }
+
+  function copyPrev() {
+    const [y, m] = ym.split("-").map(Number);
+    const pd = new Date(y, m - 2, 1);
+    const pym = pd.getFullYear() + "-" + String(pd.getMonth() + 1).padStart(2, "0");
+    let copied = 0;
+    setCoaches((p) => p.map((c) => {
+      const prev = c.monthly?.[pym];
+      if (prev && prev.length) { copied++; return { ...c, monthly: { ...(c.monthly || {}), [ym]: prev.map((s) => ({ ...s })) } }; }
+      return c;
+    }));
+    setMsg(copied ? `Copiata disponibilità di ${copied} coach da ${pym}` : "Niente da copiare dal mese precedente");
+    setTimeout(() => setMsg(""), 3000);
+  }
+
+  async function save() {
+    setMsg("Salvataggio…");
+    // ricostruisci facByCat dai tre campi
+    const fbc: FacByCat = {};
+    const add = (val: string, fac: string) => val.split(",").map((s) => s.trim()).filter(Boolean).forEach((c) => { (fbc[c] ||= []); if (!fbc[c].includes(fac)) fbc[c].push(fac); });
+    add(sig, "Sigirino"); add(cor, "Cornèr"); add(res, "Reseghina");
+    const prefs = { ...(profile?.prefs || {}), coaches, facByCat: fbc };
+    const { error } = await sb.from("profiles").update({ prefs }).eq("id", userId);
+    if (error) { setMsg("Errore: " + error.message); return; }
+    setFacByCat(fbc);
+    setMsg("Salvato ✓");
+    setTimeout(() => setMsg(""), 2500);
+  }
 
   if (loading) return <section className="card muted">Caricamento…</section>;
-  if (!clubId) return <section className="card">Devi essere head coach o team manager di un club per gestire lo staff.</section>;
 
   return (
     <section>
+      {/* Strutture per categoria */}
       <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <h3 style={{ margin: 0 }}>Staff</h3>
-          <button className="btn sm" onClick={() => setDlg(true)}>+ Nuovo assistente</button>
+        <h3 style={{ margin: 0 }}>Strutture per categoria</h3>
+        <p className="muted" style={{ fontSize: 12, margin: "6px 0 8px" }}>
+          Una categoria può stare in più strutture. Serve quando il luogo dell&apos;evento non è esplicito. Un assistente copre solo eventi che possono stare a Sigirino.
+        </p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <label className="fld" style={{ flex: 1, minWidth: 150 }}>A Sigirino<input value={sig} onChange={(e) => setSig(e.target.value)} placeholder="es. U14, U12" /></label>
+          <label className="fld" style={{ flex: 1, minWidth: 150 }}>A Cornèr<input value={cor} onChange={(e) => setCor(e.target.value)} placeholder="es. U16, U18, U21" /></label>
+          <label className="fld" style={{ flex: 1, minWidth: 150 }}>A Reseghina<input value={res} onChange={(e) => setRes(e.target.value)} placeholder="es. U16, U18, U21" /></label>
         </div>
-        {staff.length === 0 ? (
-          <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Nessun assistente/staff ancora. Creane uno con il pulsante qui sopra.</p>
-        ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
-            <thead>
-              <tr style={{ textAlign: "left", color: "var(--mut)", fontSize: 11, textTransform: "uppercase" }}>
-                <th style={{ padding: "4px" }}>Nome</th><th style={{ padding: "4px" }}>Ruolo</th><th style={{ padding: "4px" }}>Orari</th>
-              </tr>
-            </thead>
-            <tbody>
-              {staff.map((s) => (
-                <tr key={s.user_id} style={{ borderTop: "1px solid var(--line-soft)" }}>
-                  <td style={{ padding: "6px 4px", fontWeight: 600 }}>{s.display_name || "—"}</td>
-                  <td style={{ padding: "6px 4px" }}>{s.role === "assistant_coach" ? "Assistente" : s.role === "team_manager" ? "Team manager" : "Coach"}</td>
-                  <td style={{ padding: "6px 4px" }}>{hasSchedule(s.user_id) ? <span style={{ color: "var(--ok)" }}>inseriti</span> : <span className="muted">non ancora</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
       </div>
 
-      {/* Disponibilità per allenamento */}
+      {/* Assistenti & disponibilità */}
       <div className="card">
-        <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>Chi è disponibile — prossimi allenamenti ghiaccio</h3>
-        <p className="muted" style={{ fontSize: 12, margin: "0 0 10px" }}>
-          Verde = disponibile, rosso = occupato (dai suoi orari). Grigio = orari non ancora inseriti.
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <h3 style={{ margin: 0 }}>Assistant coaches & disponibilità</h3>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <label className="fld" style={{ margin: 0 }}>Mese<input type="month" value={ym} onChange={(e) => setYm(e.target.value)} /></label>
+            <button className="btn ghost sm" onClick={copyPrev}>Copia dal mese prec.</button>
+          </div>
+        </div>
+        <p className="muted" style={{ fontSize: 12, margin: "6px 0 10px" }}>
+          Disponibilità <b>mese per mese</b> (giorno, orario, struttura) — il piano cambia ogni mese. Le assenze valgono tutto l&apos;anno.
         </p>
+
+        {/* aggiungi */}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
+          <label className="fld">Nome<input value={nName} onChange={(e) => setNName(e.target.value)} placeholder="Nome assistente" onKeyDown={(e) => { if (e.key === "Enter") addCoach(); }} /></label>
+          <label className="fld">Ruolo<input value={nRole} onChange={(e) => setNRole(e.target.value)} placeholder="opz." /></label>
+          <label className="fld">Colore<input type="color" value={nColor} onChange={(e) => setNColor(e.target.value)} style={{ width: 44, padding: 2, height: 32 }} /></label>
+          <button className="btn sm" onClick={addCoach}>+ Assistente</button>
+          <button className="btn ghost sm" onClick={addSelf}>+ Me (head)</button>
+        </div>
+
+        {coaches.length === 0 ? (
+          <div className="muted" style={{ fontSize: 13 }}>Nessun assistente.</div>
+        ) : coaches.map((c, i) => {
+          const slots = slotsOf(c);
+          return (
+            <div key={c.id} style={{ border: "1px solid var(--line-soft)", borderRadius: 10, padding: 10, marginBottom: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <span style={{ width: 13, height: 13, borderRadius: "50%", background: c.color || "#888", display: "inline-block" }} />
+                <b style={{ flex: 1 }}>{c.name}{c.role ? " · " + c.role : ""}{c.self ? <span className="pill t-partita" style={{ fontSize: 9, marginLeft: 6 }}>tu</span> : null}</b>
+                <input type="color" value={c.color || "#888888"} onChange={(e) => patchCoach(i, { color: e.target.value })} style={{ width: 40, padding: 2, height: 30 }} />
+                <button className="btn ghost sm" onClick={() => removeCoach(i)}>Rimuovi</button>
+              </div>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, marginBottom: 4, color: "var(--mut)" }}>
+                <input type="checkbox" checked={!!c.allPort} onChange={(e) => patchCoach(i, { allPort: e.target.checked })} /> Copre sempre gli allenamenti portieri (senza categoria)
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, marginBottom: 8, color: "var(--mut)" }}>
+                <input type="checkbox" checked={!!c.alwaysAvail} onChange={(e) => patchCoach(i, { alwaysAvail: e.target.checked })} /> ⭐ Sempre disponibile (copre tutto, esclusi i giorni di assenza)
+              </label>
+
+              <div style={{ fontSize: 11, color: "var(--mut)", textTransform: "uppercase", letterSpacing: ".5px", margin: "4px 0" }}>Disponibilità ({ym})</div>
+              {slots.length === 0 && <div className="muted" style={{ fontSize: 12 }}>Nessuna disponibilità per questo mese.</div>}
+              {slots.map((s, j) => (
+                <div key={j} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4, flexWrap: "wrap" }}>
+                  <select value={s.wd} onChange={(e) => { const n = [...slots]; n[j] = { ...s, wd: Number(e.target.value) }; setSlots(i, n); }} style={{ width: 110 }}>
+                    {WD_FULL.map((d, k) => <option key={k} value={k}>{d}</option>)}
+                  </select>
+                  <input type="time" value={s.from || ""} onChange={(e) => { const n = [...slots]; n[j] = { ...s, from: e.target.value }; setSlots(i, n); }} style={{ width: 108 }} />
+                  <span className="muted">→</span>
+                  <input type="time" value={s.to || ""} onChange={(e) => { const n = [...slots]; n[j] = { ...s, to: e.target.value }; setSlots(i, n); }} style={{ width: 108 }} />
+                  <select value={s.fac || ""} onChange={(e) => { const n = [...slots]; n[j] = { ...s, fac: e.target.value }; setSlots(i, n); }} style={{ width: 120 }}>
+                    <option value="">— struttura —</option>
+                    {FACILITIES.map((f) => <option key={f} value={f}>{f}</option>)}
+                  </select>
+                  <button className="btn ghost sm" onClick={() => setSlots(i, slots.filter((_, x) => x !== j))}>✕</button>
+                </div>
+              ))}
+              <button className="btn sm" style={{ marginTop: 4 }} onClick={() => setSlots(i, [...slots, { wd: 1, from: "", to: "", fac: c.self ? "" : "Sigirino" }])}>+ disponibilità</button>
+
+              <div style={{ fontSize: 11, color: "var(--mut)", textTransform: "uppercase", letterSpacing: ".5px", margin: "12px 0 4px" }}>🚫 Assenze puntuali</div>
+              {(c.absences || []).length === 0 && <div className="muted" style={{ fontSize: 12 }}>Nessuna assenza.</div>}
+              {(c.absences || []).map((a, k) => (
+                <div key={k} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 3, flexWrap: "wrap" }}>
+                  <input type="date" value={a.from || ""} onChange={(e) => { const abs = [...(c.absences || [])]; abs[k] = { ...a, from: e.target.value }; patchCoach(i, { absences: abs }); }} style={{ width: 150 }} />
+                  <span className="muted">→</span>
+                  <input type="date" value={a.to || ""} onChange={(e) => { const abs = [...(c.absences || [])]; abs[k] = { ...a, to: e.target.value }; patchCoach(i, { absences: abs }); }} style={{ width: 150 }} />
+                  <input value={a.reason || ""} onChange={(e) => { const abs = [...(c.absences || [])]; abs[k] = { ...a, reason: e.target.value }; patchCoach(i, { absences: abs }); }} placeholder="motivo (opz.)" style={{ flex: 1, minWidth: 120 }} />
+                  <button className="btn ghost sm" onClick={() => patchCoach(i, { absences: (c.absences || []).filter((_, x) => x !== k) })}>✕</button>
+                </div>
+              ))}
+              <button className="btn sm" style={{ marginTop: 4 }} onClick={() => patchCoach(i, { absences: [...(c.absences || []), { from: "", to: "", reason: "" }] })}>+ assenza</button>
+            </div>
+          );
+        })}
+
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+          <button className="btn" onClick={save}>Salva</button>
+          {msg && <span className="muted" style={{ fontSize: 13 }}>{msg}</span>}
+        </div>
+      </div>
+
+      {/* Anteprima copertura */}
+      <div className="card">
+        <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>Copertura — prossimi allenamenti ghiaccio</h3>
+        <p className="muted" style={{ fontSize: 12, margin: "0 0 10px" }}>Chi può coprire ogni allenamento (salva prima per aggiornare).</p>
         {iceEvents.length === 0 ? (
-          <span className="muted" style={{ fontSize: 13 }}>Nessun allenamento ghiaccio nei prossimi 14 giorni.</span>
-        ) : staff.length === 0 ? (
-          <span className="muted" style={{ fontSize: 13 }}>Nessuno staff da mostrare.</span>
+          <span className="muted" style={{ fontSize: 13 }}>Nessun allenamento ghiaccio nei prossimi 21 giorni.</span>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ borderCollapse: "collapse", fontSize: 12 }}>
-              <thead>
-                <tr>
-                  <th style={{ position: "sticky", left: 0, background: "var(--panel)", textAlign: "left", padding: "4px 8px" }}>Allenamento</th>
-                  {staff.map((s) => <th key={s.user_id} style={{ padding: "4px 6px", textAlign: "center", whiteSpace: "nowrap" }}>{(s.display_name || "—").split(" ")[0]}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {iceEvents.map((e) => {
-                  const d = new Date(e.event_date + "T00:00:00");
-                  return (
-                    <tr key={e.id} style={{ borderTop: "1px solid var(--line-soft)" }}>
-                      <td style={{ position: "sticky", left: 0, background: "var(--panel)", padding: "5px 8px", whiteSpace: "nowrap" }}>
-                        {DOW[d.getDay()]} {d.getDate()} {MONTHS[d.getMonth()].slice(0, 3)} · {(e.start_time || "").slice(0, 5)} {e.category ? "· " + e.category : ""}
-                      </td>
-                      {staff.map((s) => {
-                        if (!hasSchedule(s.user_id)) return <td key={s.user_id} style={{ textAlign: "center" }}><span style={{ color: "var(--mut)" }}>·</span></td>;
-                        const ok = available(s.user_id, e);
-                        return (
-                          <td key={s.user_id} style={{ textAlign: "center", padding: "4px 6px" }}>
-                            <span title={ok ? "disponibile" : "occupato"} style={{ display: "inline-block", width: 16, height: 16, borderRadius: 4, background: ok ? "var(--ok)" : "#e0675a" }} />
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {iceEvents.map((e) => {
+              const d = new Date(e.event_date + "T00:00:00");
+              const covs = coaches.filter((c) => coachCovers(c, e, d, facByCat));
+              return (
+                <div key={e.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, borderTop: "1px solid var(--line-soft)", paddingTop: 6, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 13 }}>
+                    {DOW[d.getDay()]} {d.getDate()} {MONTHS[d.getMonth()].slice(0, 3)} · {(e.start_time || "").slice(0, 5)} {e.category ? "· " + e.category : ""} {e.location ? "· " + e.location : ""}
+                  </span>
+                  <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {covs.length === 0 ? <span className="muted" style={{ fontSize: 12 }}>nessuno</span> :
+                      covs.map((c) => (
+                        <span key={c.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12 }}>
+                          <span style={{ width: 10, height: 10, borderRadius: "50%", background: c.color || "#888" }} />{c.name.split(" ")[0]}
+                        </span>
+                      ))}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
-
-      {dlg && <NewAssistant clubId={clubId} onClose={() => setDlg(false)} onCreated={load} />}
     </section>
-  );
-}
-
-function NewAssistant({ clubId, onClose, onCreated }: { clubId: string; onClose: () => void; onCreated: () => void }) {
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ email: string; password: string; reused: boolean } | null>(null);
-  const [copyMsg, setCopyMsg] = useState("");
-
-  async function create() {
-    setErr("");
-    if (!fullName.trim()) { setErr("Inserisci il nome."); return; }
-    if (!email || !/.+@.+\..+/.test(email)) { setErr("Email non valida."); return; }
-    setBusy(true);
-    const { data, error } = await sb.functions.invoke("create-staff", {
-      body: { club_id: clubId, email, full_name: fullName, role: "assistant_coach" },
-    });
-    setBusy(false);
-    const e = error?.message || (data as any)?.error;
-    if (e) { setErr(e); return; }
-    const d = data as any;
-    setResult({ email: d.email || email, password: d.password_once || "", reused: !!d.reused });
-    onCreated();
-  }
-
-  async function copy() {
-    if (!result) return;
-    const txt = `Email: ${result.email}\nPassword: ${result.password}\nAccesso: https://p35-platform-e7b1.vercel.app`;
-    try { await navigator.clipboard.writeText(txt); setCopyMsg("Copiato ✓"); } catch { setCopyMsg("Copia manualmente."); }
-  }
-
-  return (
-    <div className="dlg-overlay" onClick={onClose}>
-      <div className="dlg" onClick={(e) => e.stopPropagation()}>
-        <div className="dlg-h">Nuovo assistente</div>
-        <div className="dlg-b">
-          {!result ? (
-            <>
-              <label className="fld"><div className="lab">Nome e cognome</div><input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Mario Rossi" /></label>
-              <label className="fld"><div className="lab">Email</div><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="assistente@esempio.com" /></label>
-              <div className="muted" style={{ fontSize: 12 }}>L&apos;assistente vedrà solo gli allenamenti ghiaccio, inserirà i propri orari e valuterà i portieri delle sue sessioni.</div>
-              <div className="err">{err}</div>
-            </>
-          ) : (
-            <>
-              {result.reused ? (
-                <p>Esisteva già un account con questa email: l&apos;ho collegato come assistente del club.</p>
-              ) : (
-                <>
-                  <p>Account creato. Comunica queste credenziali all&apos;assistente (mostrate una volta sola):</p>
-                  <div style={{ fontFamily: "var(--font-mono)", fontSize: 13, background: "var(--panel2)", padding: 10, borderRadius: 8 }}>
-                    <div>Email: {result.email}</div>
-                    <div>Password: {result.password}</div>
-                  </div>
-                  <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={copy}>Copia</button>
-                  {copyMsg && <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>{copyMsg}</span>}
-                </>
-              )}
-            </>
-          )}
-        </div>
-        <div className="dlg-f">
-          {!result ? (
-            <>
-              <button className="btn ghost" onClick={onClose}>Annulla</button>
-              <button className="btn" onClick={create} disabled={busy}>{busy ? "Creazione…" : "Crea"}</button>
-            </>
-          ) : (
-            <button className="btn" onClick={onClose}>Chiudi</button>
-          )}
-        </div>
-      </div>
-    </div>
   );
 }

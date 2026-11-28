@@ -12,14 +12,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Wordmark } from "@/app/components/Wordmark";
 import { sb } from "./sb";
 import { IceTrainings } from "./IceTrainings";
-import { MyAvailability } from "./MyAvailability";
 import { Evaluations } from "./Evaluations";
 
 type Row = any;
 
 const TABS = [
   { v: "ice", label: "Allenamenti ghiaccio" },
-  { v: "orari", label: "I miei orari" },
   { v: "valut", label: "Valutazioni" },
 ];
 
@@ -73,7 +71,6 @@ export function AssistantApp({ userId, userEmail }: { userId: string; userEmail:
       ) : (
         <>
           {tab === "ice" && <IceTrainings clubId={club.club_id} />}
-          {tab === "orari" && <MyAvailability userId={userId} clubId={club.club_id} />}
           {tab === "valut" && <Evaluations userId={userId} clubId={club.club_id} />}
         </>
       )}
