@@ -121,8 +121,8 @@ export function Calendario({ userId }: { userId: string }) {
               {EV_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </label>
-          <button className="btn ghost" onClick={() => setImportOpen(true)}>⤓ Importa PDF</button>
-          <button className="btn" onClick={() => setDlg({})}>+ Evento</button>
+          <button className="btn ghost sm" onClick={() => setImportOpen(true)}>⤓ PDF</button>
+          <button className="btn sm" onClick={() => setDlg({})}>+ Evento</button>
         </div>
         <div className="legend">
           <span className="pill t-allenamento">allenamento</span>
