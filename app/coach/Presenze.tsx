@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { DOW, MONTHS, ymd, addDays, startOfWeek } from "@/lib/dates";
 import { sb } from "./sb";
+import { PresenzeMatrix } from "./PresenzeMatrix";
 
 type Row = any;
 const TRAIN = ["allenamento", "palestra", "partita"];
@@ -21,6 +22,7 @@ export function Presenze({ userId }: { userId: string }) {
   const [excl, setExcl] = useState<Set<string>>(new Set());
   const [absences, setAbsences] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<"marca" | "matrice">("marca");
 
   const weekEnd = addDays(weekStart, 6);
 
@@ -80,6 +82,17 @@ export function Presenze({ userId }: { userId: string }) {
 
   return (
     <section>
+      <div className="card">
+        <div className="seg">
+          <button className={view === "marca" ? "active" : ""} onClick={() => setView("marca")}>✓ Marca presenze</button>
+          <button className={view === "matrice" ? "active" : ""} onClick={() => setView("matrice")}>▦ Matrice</button>
+        </div>
+      </div>
+
+      {view === "matrice" ? (
+        <PresenzeMatrix />
+      ) : (
+      <>
       <div className="card">
         <div className="weeknav">
           <button className="btn ghost sm" onClick={() => setWeekStart(addDays(weekStart, -7))}>←</button>
@@ -150,6 +163,8 @@ export function Presenze({ userId }: { userId: string }) {
           })}
         </div>
       ))}
+      </>
+      )}
     </section>
   );
 }
