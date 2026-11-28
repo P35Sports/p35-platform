@@ -23,6 +23,7 @@ export function Presenze({ userId }: { userId: string }) {
   const [absences, setAbsences] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"marca" | "matrice">("marca");
+  const [fCat, setFCat] = useState("");
 
   const weekEnd = addDays(weekStart, 6);
 
@@ -72,10 +73,11 @@ export function Presenze({ userId }: { userId: string }) {
     }
   }
 
+  const allCats = [...new Set(goalies.flatMap((g: Row) => [g.category, ...(g.extra_categories || [])]).filter(Boolean))].sort();
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(weekStart, i);
     const ds = ymd(d);
-    return { d, ds, events: events.filter((e) => e.event_date === ds) };
+    return { d, ds, events: events.filter((e) => e.event_date === ds && (!fCat || e.category === fCat)) };
   }).filter((x) => x.events.length);
 
   const todayS = ymd(new Date());
@@ -99,6 +101,13 @@ export function Presenze({ userId }: { userId: string }) {
           <button className="btn ghost sm" onClick={() => setWeekStart(startOfWeek(new Date()))}>Oggi</button>
           <button className="btn ghost sm" onClick={() => setWeekStart(addDays(weekStart, 7))}>→</button>
           <span className="wk">{weekStart.getDate()} {MONTHS[weekStart.getMonth()]} – {weekEnd.getDate()} {MONTHS[weekEnd.getMonth()]}</span>
+          <div style={{ flex: 1 }} />
+          <label className="fld">Categoria
+            <select value={fCat} onChange={(e) => setFCat(e.target.value)}>
+              <option value="">— tutte —</option>
+              {allCats.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
         </div>
         <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>
           Segna chi era <b>assente</b> a ogni sessione (default: tutti presenti). L&apos;assenza dall&apos;evento

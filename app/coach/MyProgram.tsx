@@ -69,7 +69,8 @@ export function MyProgram() {
                     <div className="ti">{e.title || e.category || e.event_type}</div>
                     <div className="meta">
                       <span className={"pill t-" + e.event_type}>{e.event_type}</span>
-                      {e.category ? " · " + e.category : ""}{e.location ? " · " + e.location : ""}
+                      {e.category ? <span style={{ color: "var(--gold)", fontWeight: 700 }}> · {e.category}</span> : null}
+                      {e.location ? " · " + e.location : ""}
                       {e.source === "atleta" ? " · (atleta)" : ""}
                     </div>
                   </div>

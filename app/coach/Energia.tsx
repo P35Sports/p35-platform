@@ -21,6 +21,8 @@ export function Energia() {
   const [logs, setLogs] = useState<Row[]>([]);
   const [abs, setAbs] = useState<Row[]>([]);
   const [gid, setGid] = useState("");
+  const [scope, setScope] = useState<"mine" | "all">("mine");
+  const [fCat, setFCat] = useState("");
   const [period, setPeriod] = useState<"week" | "month">("week");
   const [anchor, setAnchor] = useState<Date>(new Date());
   const [loading, setLoading] = useState(true);
@@ -28,7 +30,7 @@ export function Energia() {
   useEffect(() => {
     (async () => {
       const [g, sf, dl, ab] = await Promise.all([
-        sb.from("goalies").select("id,full_name,last_name,category").order("full_name"),
+        sb.from("goalies").select("id,full_name,last_name,category,extra_categories,plan_roster,is_own").is("merged_into", null).order("full_name"),
         sb.from("session_feedback").select("goalie_id,session_date,srpe,rpe,duration_min"),
         sb.from("daily_logs").select("id,goalie_id,log_date,readiness,sleep_hours,sleep_quality,energy_morning,energy_evening,notes,coach_comment"),
         sb.from("absences").select("goalie_id,date_from,date_to,reason"),
@@ -116,13 +118,27 @@ export function Energia() {
     <section>
       <div className="card">
         <div className="toolbar">
+          <div className="seg">
+            <button className={scope === "mine" ? "active" : ""} onClick={() => setScope("mine")}>👤 Miei</button>
+            <button className={scope === "all" ? "active" : ""} onClick={() => setScope("all")}>📂 Tutti</button>
+          </div>
+          <label className="fld">
+            Categoria
+            <select value={fCat} onChange={(e) => setFCat(e.target.value)}>
+              <option value="">— tutte —</option>
+              {[...new Set(goalies.flatMap((g: Row) => [g.category, ...(g.extra_categories || [])]).filter(Boolean))].sort().map((c) => <option key={c as string} value={c as string}>{c as string}</option>)}
+            </select>
+          </label>
           <label className="fld">
             Portiere
             <select value={gid} onChange={(e) => setGid(e.target.value)}>
               <option value="">— scegli —</option>
-              {goalies.map((g) => (
-                <option key={g.id} value={g.id}>{g.full_name || g.last_name}{g.category ? " · " + g.category : ""}</option>
-              ))}
+              {goalies
+                .filter((g) => (scope === "mine" ? g.plan_roster || g.is_own : true))
+                .filter((g) => !fCat || g.category === fCat || (g.extra_categories || []).includes(fCat))
+                .map((g) => (
+                  <option key={g.id} value={g.id}>{g.full_name || g.last_name}{g.category ? " · " + g.category : ""}</option>
+                ))}
             </select>
           </label>
           <label className="fld">

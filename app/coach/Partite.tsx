@@ -19,6 +19,7 @@ export function Partite({ userId }: { userId: string }) {
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [incl, setIncl] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  const [gameDlg, setGameDlg] = useState<{ game: Row; conv: Row[] } | null>(null);
   const weekEnd = addDays(weekStart, 6);
 
   const load = useCallback(async () => {
@@ -100,9 +101,12 @@ export function Partite({ userId }: { userId: string }) {
                 {DOW[new Date(game.event_date + "T00:00:00").getDay()]} {parseInt(game.event_date.slice(8))} · {game.title || (game.opponent ? "vs " + game.opponent : "Partita")}
                 {game.event_date === todayS && <span className="pill t-partita" style={{ marginLeft: 6 }}>oggi</span>}
               </h3>
-              <span className="muted" style={{ fontSize: 12 }}>
-                {(game.start_time || "").slice(0, 5)}{game.category ? " · " + game.category : ""}{game.location ? " · " + game.location : ""} — {convCount} convocati
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {(game.start_time || "").slice(0, 5)}{game.category ? " · " + game.category : ""}{game.location ? " · " + game.location : ""} — {convCount} convocati
+                </span>
+                <button className="btn ghost sm" onClick={() => setGameDlg({ game, conv: gs.filter((g) => incl.has(g.id + "|" + game.id)) })}>📂 Apri / materiali</button>
+              </div>
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
               {gs.length === 0 && <span className="muted" style={{ fontSize: 12 }}>Nessun portiere per questa categoria.</span>}
@@ -132,6 +136,104 @@ export function Partite({ userId }: { userId: string }) {
           </div>
         );
       })}
+
+      {gameDlg && (
+        <GameMaterialsDialog
+          userId={userId}
+          game={gameDlg.game}
+          conv={gameDlg.conv}
+          onClose={() => setGameDlg(null)}
+        />
+      )}
     </section>
+  );
+}
+
+const ROLES = ["Titolare", "Backup", "Reliever"];
+
+function GameMaterialsDialog({
+  userId,
+  game,
+  conv,
+  onClose,
+}: {
+  userId: string;
+  game: Row;
+  conv: Row[];
+  onClose: () => void;
+}) {
+  const [mats, setMats] = useState<Record<string, Row>>({});
+  const [loading, setLoading] = useState(true);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    sb.from("goalie_game_materials").select("*").eq("event_id", game.id)
+      .then(({ data }: { data: Row[] | null }) => {
+        if (!active) return;
+        const m: Record<string, Row> = {};
+        (data || []).forEach((r) => (m[r.goalie_id] = r));
+        setMats(m);
+        setLoading(false);
+      });
+    return () => { active = false; };
+  }, [game.id]);
+
+  async function saveField(goalieId: string, field: string, value: string | number | null) {
+    const existing = mats[goalieId];
+    if (existing) {
+      const { error } = await sb.from("goalie_game_materials").update({ [field]: value, updated_at: new Date().toISOString() }).eq("id", existing.id);
+      if (error) { setMsg(error.message); return; }
+      setMats((p) => ({ ...p, [goalieId]: { ...p[goalieId], [field]: value } }));
+    } else {
+      const { data, error } = await sb.from("goalie_game_materials")
+        .insert({ owner_id: userId, event_id: game.id, goalie_id: goalieId, [field]: value })
+        .select().single();
+      if (error) { setMsg(error.message); return; }
+      setMats((p) => ({ ...p, [goalieId]: data }));
+    }
+    setMsg("Salvato ✓");
+    setTimeout(() => setMsg(""), 1500);
+  }
+
+  return (
+    <div className="dlg-overlay" onClick={onClose}>
+      <div className="dlg" onClick={(e) => e.stopPropagation()}>
+        <div className="dlg-h">Materiali partita — {game.title || (game.opponent ? "vs " + game.opponent : "Partita")} · {game.event_date}</div>
+        <div className="dlg-b">
+          {loading ? <p className="muted">Carico…</p> : conv.length === 0 ? (
+            <p className="muted">Nessun convocato. Convoca prima i portieri, poi aggiungi i materiali.</p>
+          ) : (
+            conv.map((g) => {
+              const m = mats[g.id] || {};
+              return (
+                <div key={g.id} style={{ borderBottom: "1px solid var(--line-soft)", paddingBottom: 12, marginBottom: 12 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>{g.full_name || g.last_name}</div>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <label className="fld" style={{ minWidth: 130 }}><div className="lab">Ruolo</div>
+                      <select defaultValue={m.role || ""} onChange={(e) => saveField(g.id, "role", e.target.value || null)}>
+                        <option value="">—</option>
+                        {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+                      </select>
+                    </label>
+                    <label className="fld" style={{ width: 90 }}><div className="lab">Minuti</div>
+                      <input type="number" defaultValue={m.minutes_played ?? ""} onBlur={(e) => saveField(g.id, "minutes_played", e.target.value ? Number(e.target.value) : null)} />
+                    </label>
+                  </div>
+                  <label className="fld"><div className="lab">🎥 Video</div><input type="url" defaultValue={m.video_url || ""} placeholder="https://…" onBlur={(e) => saveField(g.id, "video_url", e.target.value.trim() || null)} /></label>
+                  <label className="fld"><div className="lab">🥅 Shotmap</div><input type="url" defaultValue={m.shotmap_url || ""} placeholder="https://…" onBlur={(e) => saveField(g.id, "shotmap_url", e.target.value.trim() || null)} /></label>
+                  <label className="fld"><div className="lab">📋 Scheda valutazione</div><input type="url" defaultValue={m.evaluation_url || ""} placeholder="https://…" onBlur={(e) => saveField(g.id, "evaluation_url", e.target.value.trim() || null)} /></label>
+                </div>
+              );
+            })
+          )}
+          <div className="ok">{msg}</div>
+        </div>
+        <div className="dlg-f">
+          <div style={{ flex: 1 }} />
+          <button className="btn" onClick={onClose}>Fatto</button>
+        </div>
+      </div>
+    </div>
   );
 }

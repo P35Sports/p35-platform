@@ -110,7 +110,9 @@ export function Roster({ userId }: { userId: string }) {
                 <th>Anno</th>
                 <th>Compleanno</th>
                 <th>Categoria</th>
+                <th>Guanto</th>
                 <th style={{ textAlign: "center" }}>Mio</th>
+                <th style={{ textAlign: "center" }}>Online</th>
                 <th>Età</th>
                 <th style={{ textAlign: "center" }}>Consenso</th>
                 <th>Account</th>
@@ -138,8 +140,24 @@ export function Roster({ userId }: { userId: string }) {
                         style={{ width: 90 }}
                       />
                     </td>
+                    <td>
+                      <select
+                        value={g.catches || ""}
+                        disabled={!owned}
+                        title="Mano di guanto (L = sinistra, R = destra)"
+                        onChange={(e) => upd(g, { catches: e.target.value || null })}
+                        style={{ width: 56, fontSize: 12 }}
+                      >
+                        <option value="">—</option>
+                        <option value="L">L</option>
+                        <option value="R">R</option>
+                      </select>
+                    </td>
                     <td style={{ textAlign: "center" }}>
                       <input type="checkbox" checked={!!g.plan_roster} disabled={!owned} onChange={(e) => upd(g, { plan_roster: e.target.checked })} style={{ width: 16, height: 16 }} />
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <input type="checkbox" checked={!!g.online_coaching} disabled={!owned} title="Online coaching" onChange={(e) => upd(g, { online_coaching: e.target.checked })} style={{ width: 16, height: 16 }} />
                     </td>
                     <td>
                       {eta == null ? "—" : eta}

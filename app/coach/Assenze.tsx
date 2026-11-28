@@ -26,6 +26,7 @@ export function Assenze({ userId }: { userId: string }) {
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [fReason, setFReason] = useState("");
+  const [fGoalie, setFGoalie] = useState("");
   const [dlg, setDlg] = useState(false);
 
   async function load() {
@@ -43,8 +44,8 @@ export function Assenze({ userId }: { userId: string }) {
 
   const todayS = ymd(new Date());
   const shown = useMemo(
-    () => rows.filter((a) => !fReason || a.reason === fReason),
-    [rows, fReason]
+    () => rows.filter((a) => (!fReason || a.reason === fReason) && (!fGoalie || a.goalie_id === fGoalie)),
+    [rows, fReason, fGoalie]
   );
   const upcoming = shown.filter((a) => a.date_to >= todayS);
   const past = shown.filter((a) => a.date_to < todayS).slice(0, 40);
@@ -78,6 +79,13 @@ export function Assenze({ userId }: { userId: string }) {
     <section>
       <div className="card">
         <div className="toolbar">
+          <label className="fld">
+            Portiere
+            <select value={fGoalie} onChange={(e) => setFGoalie(e.target.value)}>
+              <option value="">— tutti —</option>
+              {goalies.map((g) => <option key={g.id} value={g.id}>{g.full_name || g.last_name}</option>)}
+            </select>
+          </label>
           <label className="fld">
             Motivo
             <select value={fReason} onChange={(e) => setFReason(e.target.value)}>
