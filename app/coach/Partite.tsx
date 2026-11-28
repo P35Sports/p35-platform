@@ -108,30 +108,38 @@ export function Partite({ userId }: { userId: string }) {
                 <button className="btn ghost sm" onClick={() => setGameDlg({ game, conv: gs.filter((g) => incl.has(g.id + "|" + game.id)) })}>📂 Apri / materiali</button>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-              {gs.length === 0 && <span className="muted" style={{ fontSize: 12 }}>Nessun portiere per questa categoria.</span>}
-              {gs.map((g) => {
-                const conv = incl.has(g.id + "|" + game.id);
-                return (
-                  <button
-                    key={g.id}
-                    onClick={() => toggle(g, game)}
-                    style={{
-                      width: "auto",
-                      border: "1px solid " + (conv ? "var(--gold)" : "var(--line)"),
-                      background: conv ? "rgba(201,165,100,.16)" : "var(--panel2)",
-                      color: conv ? "var(--gold)" : "var(--mut)",
-                      borderRadius: 999,
-                      padding: "6px 13px",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {conv ? "✓ " : ""}{g.full_name || g.last_name}
-                  </button>
-                );
-              })}
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
+              {gs.filter((g) => incl.has(g.id + "|" + game.id)).map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => toggle(g, game)}
+                  title="Clicca per togliere dai convocati"
+                  style={{
+                    width: "auto",
+                    border: "1px solid var(--gold)",
+                    background: "rgba(201,165,100,.16)",
+                    color: "var(--gold)",
+                    borderRadius: 999,
+                    padding: "6px 13px",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {g.full_name || g.last_name} ✕
+                </button>
+              ))}
+              {convCount === 0 && <span className="muted" style={{ fontSize: 12 }}>Nessun convocato.</span>}
+              <select
+                value=""
+                onChange={(e) => { const g = gs.find((x) => x.id === e.target.value); if (g) toggle(g, game); }}
+                style={{ width: "auto" }}
+              >
+                <option value="">+ Aggiungi convocato…</option>
+                {gs.filter((g) => !incl.has(g.id + "|" + game.id)).map((g) => (
+                  <option key={g.id} value={g.id}>{g.full_name || g.last_name}</option>
+                ))}
+              </select>
             </div>
           </div>
         );

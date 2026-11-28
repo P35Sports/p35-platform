@@ -44,7 +44,7 @@ export function PresenzeMatrix() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    sb.from("goalies").select("id,full_name,last_name,category,extra_categories").is("merged_into", null).order("full_name")
+    sb.from("goalies").select("id,full_name,last_name,category,extra_categories,club_id").is("merged_into", null).order("full_name")
       .then(({ data }: { data: Row[] | null }) => {
         setGoalies(data || []);
         const s = new Set<string>();
@@ -90,7 +90,8 @@ export function PresenzeMatrix() {
 
   useEffect(() => { load(); }, [load]);
 
-  const catGoalies = goalies.filter((g) => g.category === cat || (g.extra_categories || []).includes(cat));
+  // la matrice è sugli allenamenti → solo portieri del club
+  const catGoalies = goalies.filter((g) => (g.category === cat || (g.extra_categories || []).includes(cat)) && g.club_id);
 
   function stateFor(g: Row, ds: string): StKey {
     const dayEvents = events.filter((e) => e.event_date === ds && e.category === cat);

@@ -31,7 +31,7 @@ export function Presenze({ userId }: { userId: string }) {
     setLoading(true);
     const [ev, g, ab] = await Promise.all([
       sb.from("calendar_events").select("*").gte("event_date", ymd(weekStart)).lte("event_date", ymd(weekEnd)).order("start_time"),
-      sb.from("goalies").select("id,full_name,last_name,category,extra_categories").is("merged_into", null).order("full_name"),
+      sb.from("goalies").select("id,full_name,last_name,category,extra_categories,club_id").is("merged_into", null).order("full_name"),
       sb.from("absences").select("goalie_id,date_from,date_to,reason").lte("date_from", ymd(weekEnd)).gte("date_to", ymd(weekStart)),
     ]);
     const evs = (ev.data || []).filter((e: Row) => TRAIN.includes(e.event_type));
@@ -53,7 +53,12 @@ export function Presenze({ userId }: { userId: string }) {
   const catGoalies = (e: Row): Row[] => {
     if (e.goalie_id) return goalies.filter((g) => g.id === e.goalie_id);
     if (!e.category) return [];
-    return goalies.filter((g) => g.category === e.category || (g.extra_categories || []).includes(e.category));
+    const isTraining = e.event_type === "allenamento" || e.event_type === "palestra";
+    return goalies.filter(
+      (g) =>
+        (g.category === e.category || (g.extra_categories || []).includes(e.category)) &&
+        (!isTraining || g.club_id) // negli allenamenti solo portieri del club
+    );
   };
 
   const absOn = (gid: string, ds: string) =>
