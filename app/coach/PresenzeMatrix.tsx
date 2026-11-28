@@ -41,18 +41,21 @@ export function PresenzeMatrix() {
   const [events, setEvents] = useState<Row[]>([]);
   const [excl, setExcl] = useState<Set<string>>(new Set());
   const [absences, setAbsences] = useState<Row[]>([]);
+  const [cdr, setCdr] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    sb.from("goalies").select("id,full_name,last_name,category,extra_categories,club_id").is("merged_into", null).order("full_name")
-      .then(({ data }: { data: Row[] | null }) => {
-        setGoalies(data || []);
-        const s = new Set<string>();
-        (data || []).forEach((g) => { if (g.category) s.add(g.category); (g.extra_categories || []).forEach((c: string) => c && s.add(c)); });
-        const arr = [...s].sort();
-        setCats(arr);
-        if (!cat && arr.length) setCat(arr[0]);
-      });
+    Promise.all([
+      sb.from("goalies").select("id,full_name,last_name,category,extra_categories,club_id").is("merged_into", null).order("full_name"),
+      sb.from("category_default_roster").select("category,goalie_id,for_training"),
+    ]).then(([g, r]) => {
+      setGoalies(g.data || []);
+      setCdr(r.data || []);
+      // categorie = gruppi con roster di allenamento
+      const arr = [...new Set((r.data || []).filter((x: Row) => x.for_training).map((x: Row) => x.category))].sort() as string[];
+      setCats(arr);
+      if (!cat && arr.length) setCat(arr[0]);
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const range = useMemo(() => {
@@ -90,8 +93,9 @@ export function PresenzeMatrix() {
 
   useEffect(() => { load(); }, [load]);
 
-  // la matrice è sugli allenamenti → solo portieri del club
-  const catGoalies = goalies.filter((g) => (g.category === cat || (g.extra_categories || []).includes(cat)) && g.club_id);
+  // la matrice è sugli allenamenti → roster di gruppo (for_training)
+  const trainIds = new Set(cdr.filter((r) => r.category === cat && r.for_training).map((r) => r.goalie_id));
+  const catGoalies = goalies.filter((g) => trainIds.has(g.id));
 
   function stateFor(g: Row, ds: string): StKey {
     const dayEvents = events.filter((e) => e.event_date === ds && e.category === cat);

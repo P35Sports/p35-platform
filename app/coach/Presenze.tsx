@@ -20,6 +20,7 @@ export function Presenze({ userId }: { userId: string }) {
   const [events, setEvents] = useState<Row[]>([]);
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [excl, setExcl] = useState<Set<string>>(new Set());
+  const [cdr, setCdr] = useState<Row[]>([]);
   const [absences, setAbsences] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"marca" | "matrice">("marca");
@@ -29,15 +30,17 @@ export function Presenze({ userId }: { userId: string }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [ev, g, ab] = await Promise.all([
+    const [ev, g, ab, r] = await Promise.all([
       sb.from("calendar_events").select("*").gte("event_date", ymd(weekStart)).lte("event_date", ymd(weekEnd)).order("start_time"),
       sb.from("goalies").select("id,full_name,last_name,category,extra_categories,club_id").is("merged_into", null).order("full_name"),
       sb.from("absences").select("goalie_id,date_from,date_to,reason").lte("date_from", ymd(weekEnd)).gte("date_to", ymd(weekStart)),
+      sb.from("category_default_roster").select("category,goalie_id,for_training,for_match"),
     ]);
     const evs = (ev.data || []).filter((e: Row) => TRAIN.includes(e.event_type));
     setEvents(evs);
     setGoalies(g.data || []);
     setAbsences(ab.data || []);
+    setCdr(r.data || []);
     const ids = evs.map((e: Row) => e.id);
     if (ids.length) {
       const { data: ex } = await sb.from("goalie_event_excl").select("goalie_id,event_id").in("event_id", ids);
@@ -50,15 +53,14 @@ export function Presenze({ userId }: { userId: string }) {
     load();
   }, [load]);
 
+  // Appartenenza dal roster di gruppo (category_default_roster):
+  // allenamenti → for_training, partite → for_match.
   const catGoalies = (e: Row): Row[] => {
     if (e.goalie_id) return goalies.filter((g) => g.id === e.goalie_id);
     if (!e.category) return [];
-    const isTraining = e.event_type === "allenamento" || e.event_type === "palestra";
-    return goalies.filter(
-      (g) =>
-        (g.category === e.category || (g.extra_categories || []).includes(e.category)) &&
-        (!isTraining || g.club_id) // negli allenamenti solo portieri del club
-    );
+    const field = e.event_type === "partita" ? "for_match" : "for_training";
+    const ids = new Set(cdr.filter((r) => r.category === e.category && r[field]).map((r) => r.goalie_id));
+    return goalies.filter((g) => ids.has(g.id));
   };
 
   const absOn = (gid: string, ds: string) =>

@@ -21,6 +21,7 @@ export function Partite({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [gameDlg, setGameDlg] = useState<{ game: Row; conv: Row[] } | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [cdr, setCdr] = useState<Row[]>([]);
   const weekEnd = addDays(weekStart, 6);
 
   const load = useCallback(async () => {
@@ -29,6 +30,8 @@ export function Partite({ userId }: { userId: string }) {
       sb.from("calendar_events").select("id,event_date,event_type,category,goalie_id,title,opponent,start_time,location").gte("event_date", ymd(weekStart)).lte("event_date", ymd(weekEnd)).order("start_time"),
       sb.from("goalies").select("id,full_name,last_name,category,extra_categories,is_own,club_id").is("merged_into", null).order("full_name"),
     ]);
+    const { data: cdrData } = await sb.from("category_default_roster").select("category,goalie_id,for_match");
+    setCdr(cdrData || []);
     setEvents(ev.data || []);
     setGoalies(g.data || []);
     const gameIds = (ev.data || []).filter((e: Row) => e.event_type === "partita").map((e: Row) => e.id);
@@ -42,13 +45,15 @@ export function Partite({ userId }: { userId: string }) {
   useEffect(() => { load(); }, [load]);
 
   const games = events.filter((e) => e.event_type === "partita");
-  // Pool selezionabile dal menu: di default solo i MIEI portieri;
-  // con "mostra anche altri" si allarga a tutta la categoria (o tutti).
+  // Pool selezionabile dal menu: di default i convocabili del gruppo
+  // (category_default_roster.for_match della categoria della partita);
+  // con "mostra anche altri" si allarga a tutti i portieri.
   const pool = (e: Row): Row[] => {
     if (e.goalie_id) return goalies.filter((g) => g.id === e.goalie_id);
-    if (!showAll) return goalies.filter((g) => g.is_own);
-    if (!e.category) return goalies;
-    return goalies.filter((g) => g.category === e.category || (g.extra_categories || []).includes(e.category));
+    if (showAll) return goalies;
+    if (!e.category) return goalies.filter((g) => g.is_own);
+    const ids = new Set(cdr.filter((r) => r.category === e.category && r.for_match).map((r) => r.goalie_id));
+    return goalies.filter((g) => ids.has(g.id));
   };
   // Convocati già selezionati: sempre dalla lista completa, così un
   // convocato che non è "mio" resta visibile anche fuori dal pool.
@@ -95,7 +100,7 @@ export function Partite({ userId }: { userId: string }) {
         </p>
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginTop: 10, cursor: "pointer" }}>
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} style={{ width: "auto" }} />
-          Mostra anche altri portieri (non solo i miei)
+          Mostra anche altri portieri (oltre ai convocabili del gruppo)
         </label>
       </div>
 
