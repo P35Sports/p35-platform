@@ -13,6 +13,7 @@ import { Energia } from "./Energia";
 import { Roster } from "./Roster";
 import { Presenze } from "./Presenze";
 import { Assenze } from "./Assenze";
+import { Partite } from "./Partite";
 
 const TABS = [
   { v: "cal", label: "Calendario" },
@@ -60,7 +61,8 @@ export function CoachApp({ userId, userEmail }: { userId: string; userEmail: str
       {tab === "goalies" && <Roster userId={userId} />}
       {tab === "pres" && <Presenze userId={userId} />}
       {tab === "abs" && <Assenze userId={userId} />}
-      {!["cal", "energia", "goalies", "pres", "abs"].includes(tab) && (
+      {tab === "partite" && <Partite userId={userId} />}
+      {!["cal", "energia", "goalies", "pres", "abs", "partite"].includes(tab) && (
         <div className="card">
           <h2>{TABS.find((t) => t.v === tab)?.label}</h2>
           <p className="muted">In arrivo — questo modulo del Planner verrà portato nelle prossime fette.</p>
