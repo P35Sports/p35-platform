@@ -9,7 +9,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ymd, addDays } from "@/lib/dates";
-import { RadarChart } from "@/app/athlete/charts";
+import { RadarChart, LineChart } from "@/app/athlete/charts";
 import { sb } from "./sb";
 
 type Row = any;
@@ -46,7 +46,7 @@ function gxgcTag(v: number | null): [string, string] | null {
 export function Platform({ allowedCats = null }: { allowedCats?: string[] | null }) {
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [gid, setGid] = useState("");
-  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap" | "rankings">("sp");
+  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap" | "rankings" | "spanalysis">("sp");
   const [period, setPeriod] = useState<"season" | "d90" | "all">("season");
   const [mine, setMine] = useState<Row[]>([]);   // sessioni SP del portiere
   const [benchRows, setBenchRows] = useState<Row[]>([]); // sessioni SP categoria (benchmark)
@@ -73,7 +73,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
   const load = useCallback(async () => {
     if (!gid || !goalie) { setMine([]); setBenchRows([]); setLab([]); setLabBench([]); return; }
     setLoading(true);
-    const wantSp = mode === "sp" || mode === "report";
+    const wantSp = mode === "sp" || mode === "report" || mode === "spanalysis";
     const wantLab = mode === "onice" || mode === "report";
     if (wantSp) {
       const [m, b] = await Promise.all([
@@ -156,6 +156,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
           <div style={{ flex: 1 }} />
           <div className="scope-seg" style={{ display: "inline-flex", gap: 4 }}>
             <button className={"btn sm" + (mode === "sp" ? "" : " ghost")} onClick={() => setMode("sp")}>SP (skill)</button>
+            <button className={"btn sm" + (mode === "spanalysis" ? "" : " ghost")} onClick={() => setMode("spanalysis")}>SP Analysis</button>
             <button className={"btn sm" + (mode === "onice" ? "" : " ghost")} onClick={() => setMode("onice")}>On-ice (partite)</button>
             <button className={"btn sm" + (mode === "shotmap" ? "" : " ghost")} onClick={() => setMode("shotmap")}>Shot map</button>
             <button className={"btn sm" + (mode === "rankings" ? "" : " ghost")} onClick={() => setMode("rankings")}>Rankings</button>
@@ -170,6 +171,8 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         <div className="card muted">Seleziona un portiere per vedere il profilo SP.</div>
       ) : loading ? (
         <div className="card muted">Caricamento…</div>
+      ) : mode === "spanalysis" ? (
+        mine.length === 0 ? <div className="card muted">Nessuna sessione SP per questo portiere nel periodo scelto.</div> : <SpAnalysis mine={mine} />
       ) : mode === "shotmap" ? (
         <ShotMap shots={shots} />
       ) : mode === "report" ? (
@@ -288,6 +291,76 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         </>
       )}
     </section>
+  );
+}
+
+function SpAnalysis({ mine }: { mine: Row[] }) {
+  const [skill, setSkill] = useState("skating");
+  const asc = useMemo(() => [...mine].sort((a, b) => (a.session_date || "").localeCompare(b.session_date || "")), [mine]);
+  const labels = asc.map((r) => r.session_date);
+  const toData = (k: string) => asc.map((r) => (r[k] != null ? Number(r[k]) : null));
+
+  // progressi: media primo terzo vs ultimo terzo
+  const third = Math.max(1, Math.floor(asc.length / 3));
+  const early = asc.slice(0, third);
+  const recent = asc.slice(-third);
+  const skillLabel = (k: string) => SKILLS.find((s) => s[0] === k)?.[1] || k;
+
+  return (
+    <>
+      <div className="card">
+        <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Andamento nel tempo</h3>
+        <LineChart
+          labels={labels}
+          datasets={[
+            { label: "Overall", data: toData("overall_rating"), borderColor: "#c9a564", backgroundColor: "rgba(201,165,100,.15)", tension: 0.3, spanGaps: true },
+            { label: skillLabel(skill), data: toData(skill), borderColor: "#6f93c0", backgroundColor: "rgba(120,160,210,.12)", tension: 0.3, spanGaps: true },
+          ]}
+          yMin={0}
+          yMax={5}
+          yStep={1}
+          height={240}
+        />
+        <div style={{ marginTop: 8 }}>
+          <label className="fld" style={{ display: "inline-block" }}>Skill sovrapposta
+            <select value={skill} onChange={(e) => setSkill(e.target.value)}>
+              {SKILLS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>Progressi</h3>
+        <p className="muted" style={{ fontSize: 12, margin: "0 0 10px" }}>
+          Media del primo terzo del periodo vs l&apos;ultimo terzo ({early.length} vs {recent.length} sessioni).
+        </p>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead>
+            <tr style={{ textAlign: "left", color: "var(--mut)", fontSize: 11, textTransform: "uppercase" }}>
+              <th style={{ padding: "4px" }}>Skill</th><th style={{ padding: "4px", textAlign: "center" }}>Inizio</th>
+              <th style={{ padding: "4px", textAlign: "center" }}>Recente</th><th style={{ padding: "4px", textAlign: "center" }}>Δ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[["overall_rating", "Overall"], ...SKILLS].map(([k, l]) => {
+              const a = avg(early, k), b = avg(recent, k);
+              const d = a != null && b != null ? b - a : null;
+              return (
+                <tr key={k} style={{ borderTop: "1px solid var(--line-soft)" }}>
+                  <td style={{ padding: "5px 4px", fontWeight: k === "overall_rating" ? 800 : 600 }}>{l}</td>
+                  <td style={{ padding: "5px 4px", textAlign: "center" }}>{a != null ? a.toFixed(2) : "—"}</td>
+                  <td style={{ padding: "5px 4px", textAlign: "center" }}>{b != null ? b.toFixed(2) : "—"}</td>
+                  <td style={{ padding: "5px 4px", textAlign: "center", fontWeight: 700, color: d == null ? "var(--mut)" : d > 0.01 ? "var(--ok)" : d < -0.01 ? "#e0675a" : "var(--mut)" }}>
+                    {d == null ? "—" : (d > 0 ? "▲ +" : d < 0 ? "▼ " : "= ") + d.toFixed(2)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
