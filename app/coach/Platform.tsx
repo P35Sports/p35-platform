@@ -80,9 +80,9 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
     const wantLab = mode === "onice" || mode === "report";
     if (wantSp) {
       const [m, b] = await Promise.all([
-        sb.from("sp_sessions").select("*").eq("goalie_id", gid).gte("session_date", fromDate).order("session_date", { ascending: false }),
+        sb.from("sp_sessions").select("*").eq("goalie_id", gid).not("opponent", "is", null).gte("session_date", fromDate).order("session_date", { ascending: false }),
         goalie.category
-          ? sb.from("sp_sessions").select(SKILLS.map((s) => s[0]).join(",") + ",overall_rating,goalie_id").eq("category", goalie.category).gte("session_date", fromDate)
+          ? sb.from("sp_sessions").select(SKILLS.map((s) => s[0]).join(",") + ",overall_rating,goalie_id").eq("category", goalie.category).not("opponent", "is", null).gte("session_date", fromDate)
           : Promise.resolve({ data: [] as Row[] }),
       ]);
       setMine(m.data || []);
@@ -205,7 +205,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
       ) : mode === "valmatch" ? (
         <ValMatch gid={gid} fromDate={fromDate} goalieName={goalie?.full_name || goalie?.last_name || ""} />
       ) : mode === "spanalysis" ? (
-        mine.length === 0 ? <div className="card muted">Nessuna sessione SP per questo portiere nel periodo scelto.</div> : <SpAnalysis mine={mine} />
+        mine.length === 0 ? <div className="card muted">Nessuna partita valutata per questo portiere nel periodo scelto.</div> : <SpAnalysis mine={mine} />
       ) : mode === "shotmap" ? (
         <ShotMap shots={shotsView} />
       ) : mode === "report" ? (
@@ -265,11 +265,11 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
           </>
         )
       ) : mine.length === 0 ? (
-        <div className="card muted">Nessuna sessione SP per questo portiere nel periodo scelto.</div>
+        <div className="card muted">Nessuna partita valutata per questo portiere nel periodo scelto.</div>
       ) : (
         <>
           <div className="card" style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
-            <Kpi label="Sessioni" value={String(mine.length)} />
+            <Kpi label="Partite" value={String(mine.length)} />
             <Kpi label="Overall (media)" value={myOverall != null ? myOverall.toFixed(2) : "—"} sub={benchOverall != null ? `cat. ${benchOverall.toFixed(2)}` : undefined} />
             <Kpi label="vs categoria" value={myOverall != null && benchOverall != null ? (myOverall - benchOverall >= 0 ? "+" : "") + (myOverall - benchOverall).toFixed(2) : "—"} good={myOverall != null && benchOverall != null ? myOverall >= benchOverall : undefined} />
             {(() => { const ln = mine.find((r) => r.note && String(r.note).trim()); return ln ? (
@@ -311,7 +311,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
           </div>
 
           <div className="card">
-            <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Sessioni recenti</h3>
+            <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Partite valutate</h3>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr style={{ textAlign: "left", color: "var(--mut)", fontSize: 11, textTransform: "uppercase" }}>
@@ -575,7 +575,7 @@ function H2H({ goalies, fromDate, defaultA }: { goalies: Row[]; fromDate: string
     setLoading(true);
     const loadOne = async (id: string) => {
       const [sp, lab] = await Promise.all([
-        sb.from("sp_sessions").select(SKILLS.map((s) => s[0]).join(",") + ",overall_rating").eq("goalie_id", id).gte("session_date", fromDate),
+        sb.from("sp_sessions").select(SKILLS.map((s) => s[0]).join(",") + ",overall_rating").eq("goalie_id", id).not("opponent", "is", null).gte("session_date", fromDate),
         sb.from("goalie_lab_metrics").select("sv_n,gsaa,gxgc,goals_against").eq("goalie_id", id).gte("game_date", fromDate),
       ]);
       const sprows = (sp.data || []) as Row[]; const labrows = (lab.data || []) as Row[];
