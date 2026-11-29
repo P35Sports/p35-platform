@@ -46,7 +46,7 @@ function gxgcTag(v: number | null): [string, string] | null {
 export function Platform({ allowedCats = null }: { allowedCats?: string[] | null }) {
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [gid, setGid] = useState("");
-  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap" | "rankings" | "spanalysis">("sp");
+  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap" | "rankings" | "spanalysis" | "h2h">("sp");
   const [period, setPeriod] = useState<"season" | "d90" | "all">("season");
   const [mine, setMine] = useState<Row[]>([]);   // sessioni SP del portiere
   const [benchRows, setBenchRows] = useState<Row[]>([]); // sessioni SP categoria (benchmark)
@@ -160,6 +160,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
             <button className={"btn sm" + (mode === "onice" ? "" : " ghost")} onClick={() => setMode("onice")}>On-ice (partite)</button>
             <button className={"btn sm" + (mode === "shotmap" ? "" : " ghost")} onClick={() => setMode("shotmap")}>Shot map</button>
             <button className={"btn sm" + (mode === "rankings" ? "" : " ghost")} onClick={() => setMode("rankings")}>Rankings</button>
+            <button className={"btn sm" + (mode === "h2h" ? "" : " ghost")} onClick={() => setMode("h2h")}>H2H</button>
             <button className={"btn sm" + (mode === "report" ? "" : " ghost")} onClick={() => setMode("report")}>Report scout</button>
           </div>
         </div>
@@ -167,6 +168,8 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
 
       {mode === "rankings" ? (
         <Rankings goalies={goalies} fromDate={fromDate} highlightGid={gid} />
+      ) : mode === "h2h" ? (
+        <H2H goalies={goalies} fromDate={fromDate} defaultA={gid} />
       ) : !gid ? (
         <div className="card muted">Seleziona un portiere per vedere il profilo SP.</div>
       ) : loading ? (
@@ -360,6 +363,108 @@ function SpAnalysis({ mine }: { mine: Row[] }) {
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+function H2H({ goalies, fromDate, defaultA }: { goalies: Row[]; fromDate: string; defaultA: string }) {
+  const [a, setA] = useState(defaultA || "");
+  const [b, setB] = useState("");
+  const [data, setData] = useState<{ a: any; b: any } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const nameOf = (id: string) => { const g = goalies.find((x) => x.id === id); return g ? (g.full_name || g.last_name) : "—"; };
+
+  useEffect(() => {
+    if (!a || !b) { setData(null); return; }
+    let on = true;
+    setLoading(true);
+    const loadOne = async (id: string) => {
+      const [sp, lab] = await Promise.all([
+        sb.from("sp_sessions").select(SKILLS.map((s) => s[0]).join(",") + ",overall_rating").eq("goalie_id", id).gte("session_date", fromDate),
+        sb.from("goalie_lab_metrics").select("sv_n,gsaa,gxgc,goals_against").eq("goalie_id", id).gte("game_date", fromDate),
+      ]);
+      const sprows = (sp.data || []) as Row[]; const labrows = (lab.data || []) as Row[];
+      return {
+        sp: Object.fromEntries(SKILLS.map(([k]) => [k, avg(sprows, k)])) as Record<string, number | null>,
+        overall: avg(sprows, "overall_rating"), n: labrows.length,
+        svg: avg(labrows, "sv_n"),
+        gsaa: labrows.length ? labrows.reduce((x, r) => x + (r.gsaa != null ? Number(r.gsaa) : 0), 0) : null,
+        gxgc: avg(labrows, "gxgc"), ga: avg(labrows, "goals_against"),
+      };
+    };
+    Promise.all([loadOne(a), loadOne(b)]).then(([da, db]) => { if (on) { setData({ a: da, b: db }); setLoading(false); } });
+    return () => { on = false; };
+  }, [a, b, fromDate]);
+
+  const rows: { label: string; a: number | null; b: number | null; fmt: (v: number | null) => string; higher: boolean }[] = data ? [
+    { label: "Partite", a: data.a.n, b: data.b.n, fmt: (v) => v != null ? String(v) : "—", higher: true },
+    { label: "SVG%", a: data.a.svg, b: data.b.svg, fmt: (v) => pc(v), higher: true },
+    { label: "GSAA totale", a: data.a.gsaa, b: data.b.gsaa, fmt: (v) => v != null ? v.toFixed(2) : "—", higher: true },
+    { label: "GxGC medio", a: data.a.gxgc, b: data.b.gxgc, fmt: (v) => v != null ? v.toFixed(2) : "—", higher: true },
+    { label: "GA / gara", a: data.a.ga, b: data.b.ga, fmt: (v) => v != null ? v.toFixed(2) : "—", higher: false },
+    { label: "Overall SP", a: data.a.overall, b: data.b.overall, fmt: (v) => v != null ? v.toFixed(2) : "—", higher: true },
+  ] : [];
+
+  return (
+    <>
+      <div className="card">
+        <div className="toolbar">
+          <label className="fld">Portiere A
+            <select value={a} onChange={(e) => setA(e.target.value)}>
+              <option value="">—</option>
+              {goalies.map((g) => <option key={g.id} value={g.id}>{g.full_name || g.last_name}</option>)}
+            </select>
+          </label>
+          <label className="fld">Portiere B
+            <select value={b} onChange={(e) => setB(e.target.value)}>
+              <option value="">—</option>
+              {goalies.map((g) => <option key={g.id} value={g.id}>{g.full_name || g.last_name}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+      {!a || !b ? (
+        <div className="card muted">Seleziona due portieri da confrontare.</div>
+      ) : loading ? (
+        <div className="card muted">Caricamento…</div>
+      ) : !data ? null : (
+        <>
+          <div className="card">
+            <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Confronto</h3>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead>
+                <tr style={{ textAlign: "left", color: "var(--mut)", fontSize: 11, textTransform: "uppercase" }}>
+                  <th style={{ padding: "4px" }}>Metrica</th>
+                  <th style={{ padding: "4px", textAlign: "right", color: "#c9a564" }}>{nameOf(a)}</th>
+                  <th style={{ padding: "4px", textAlign: "right", color: "#6f93c0" }}>{nameOf(b)}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const cmp = (r.a != null && r.b != null && r.label !== "Partite") ? (r.higher ? Math.sign(r.a - r.b) : Math.sign(r.b - r.a)) : 0;
+                  return (
+                    <tr key={r.label} style={{ borderTop: "1px solid var(--line-soft)" }}>
+                      <td style={{ padding: "5px 4px", fontWeight: 600 }}>{r.label}</td>
+                      <td style={{ padding: "5px 4px", textAlign: "right", fontWeight: 700, color: cmp > 0 ? "var(--ok)" : "var(--ink)" }}>{r.fmt(r.a)}</td>
+                      <td style={{ padding: "5px 4px", textAlign: "right", fontWeight: 700, color: cmp < 0 ? "var(--ok)" : "var(--ink)" }}>{r.fmt(r.b)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="card">
+            <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Profilo tecnico</h3>
+            <RadarChart
+              labels={SKILLS.map((s) => s[1])}
+              datasets={[
+                { label: nameOf(a), data: SKILLS.map(([k]) => data.a.sp[k] ?? 0), backgroundColor: "rgba(201,165,100,.22)", borderColor: "#c9a564", pointBackgroundColor: "#c9a564" },
+                { label: nameOf(b), data: SKILLS.map(([k]) => data.b.sp[k] ?? 0), backgroundColor: "rgba(120,160,210,.16)", borderColor: "#6f93c0", pointBackgroundColor: "#6f93c0" },
+              ]}
+            />
+          </div>
+        </>
+      )}
     </>
   );
 }
