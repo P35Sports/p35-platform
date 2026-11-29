@@ -46,7 +46,7 @@ function gxgcTag(v: number | null): [string, string] | null {
 export function Platform({ allowedCats = null }: { allowedCats?: string[] | null }) {
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [gid, setGid] = useState("");
-  const [mode, setMode] = useState<"sp" | "onice">("sp");
+  const [mode, setMode] = useState<"sp" | "onice" | "report">("sp");
   const [period, setPeriod] = useState<"season" | "d90" | "all">("season");
   const [mine, setMine] = useState<Row[]>([]);   // sessioni SP del portiere
   const [benchRows, setBenchRows] = useState<Row[]>([]); // sessioni SP categoria (benchmark)
@@ -57,7 +57,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
   const inScope = (g: Row) => !allowedCats || allowedCats.includes(g.category) || (g.extra_categories || []).some((c: string) => allowedCats!.includes(c));
 
   useEffect(() => {
-    sb.from("goalies").select("id,full_name,last_name,category,extra_categories,is_own").is("merged_into", null).order("full_name")
+    sb.from("goalies").select("id,full_name,last_name,category,extra_categories,is_own,year_of_birth,height_cm,catches,consent_parent,consent_date").is("merged_into", null).order("full_name")
       .then(({ data }: { data: Row[] | null }) => setGoalies((data || []).filter(inScope)));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -72,7 +72,9 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
   const load = useCallback(async () => {
     if (!gid || !goalie) { setMine([]); setBenchRows([]); setLab([]); setLabBench([]); return; }
     setLoading(true);
-    if (mode === "sp") {
+    const wantSp = mode === "sp" || mode === "report";
+    const wantLab = mode === "onice" || mode === "report";
+    if (wantSp) {
       const [m, b] = await Promise.all([
         sb.from("sp_sessions").select("*").eq("goalie_id", gid).gte("session_date", fromDate).order("session_date", { ascending: false }),
         goalie.category
@@ -81,7 +83,8 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
       ]);
       setMine(m.data || []);
       setBenchRows((b as any).data || []);
-    } else {
+    } else { setMine([]); setBenchRows([]); }
+    if (wantLab) {
       const [m, b] = await Promise.all([
         sb.from("goalie_lab_metrics").select("*").eq("goalie_id", gid).gte("game_date", fromDate).order("game_date", { ascending: false }),
         goalie.category
@@ -90,7 +93,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
       ]);
       setLab(m.data || []);
       setLabBench((b as any).data || []);
-    }
+    } else { setLab([]); setLabBench([]); }
     setLoading(false);
   }, [gid, goalie, fromDate, mode]);
 
@@ -149,6 +152,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
           <div className="scope-seg" style={{ display: "inline-flex", gap: 4 }}>
             <button className={"btn sm" + (mode === "sp" ? "" : " ghost")} onClick={() => setMode("sp")}>SP (skill)</button>
             <button className={"btn sm" + (mode === "onice" ? "" : " ghost")} onClick={() => setMode("onice")}>On-ice (partite)</button>
+            <button className={"btn sm" + (mode === "report" ? "" : " ghost")} onClick={() => setMode("report")}>Report scout</button>
           </div>
         </div>
       </div>
@@ -157,6 +161,10 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         <div className="card muted">Seleziona un portiere per vedere il profilo SP.</div>
       ) : loading ? (
         <div className="card muted">Caricamento…</div>
+      ) : mode === "report" ? (
+        <ScoutReport goalie={goalie} periodLabel={period === "season" ? "Current season" : period === "d90" ? "Last 90 days" : "All-time"}
+          oice={oice} oiceBench={oiceBench} oTag={oTag} myAvg={myAvg} benchAvg={benchAvg} myOverall={myOverall} benchOverall={benchOverall}
+          strengths={strengths} weaknesses={weaknesses} hasLab={lab.length > 0} hasSp={mine.length > 0} />
       ) : mode === "onice" ? (
         lab.length === 0 ? (
           <div className="card muted">Nessuna partita analizzata (lab) per questo portiere nel periodo scelto.</div>
@@ -269,6 +277,114 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         </>
       )}
     </section>
+  );
+}
+
+function ScoutReport({ goalie, periodLabel, oice, oiceBench, oTag, myAvg, benchAvg, myOverall, benchOverall, strengths, weaknesses, hasLab, hasSp }: {
+  goalie: Row; periodLabel: string; oice: any; oiceBench: any; oTag: [string, string] | null;
+  myAvg: Record<string, number | null>; benchAvg: Record<string, number | null>; myOverall: number | null; benchOverall: number | null;
+  strengths: { label: string; my: number | null; d: number | null }[]; weaknesses: { label: string; my: number | null; d: number | null }[];
+  hasLab: boolean; hasSp: boolean;
+}) {
+  const age = goalie?.year_of_birth ? new Date().getFullYear() - goalie.year_of_birth : null;
+  const consent = !!goalie?.consent_parent;
+  const today = new Date().toISOString().slice(0, 10);
+
+  const assessment: string[] = [];
+  if (hasLab && oice.svg != null) {
+    const dp = oiceBench.svg != null ? (oice.svg - oiceBench.svg) * 100 : null;
+    assessment.push(`Save percentage of ${pc(oice.svg)}${dp != null ? ` (${dp >= 0 ? "+" : ""}${dp.toFixed(1)}pp vs category average)` : ""} over ${oice.n} analysed games.`);
+    if (oice.gsaaTot != null) assessment.push(`Cumulative GSAA of ${oice.gsaaTot.toFixed(2)} — ${oice.gsaaTot >= 0 ? "saving more goals than an average goalie would" : "below the average baseline"}.`);
+    if (oice.gxgc != null && oTag) assessment.push(`Goals-per-chance quality (GxGC) rated "${oTag[0]}".`);
+  }
+  if (hasSp && strengths.length) assessment.push(`Technical strengths: ${strengths.map((s) => s.label).join(", ")}.`);
+  if (hasSp && weaknesses.length) assessment.push(`Development areas: ${weaknesses.map((s) => s.label).join(", ")}.`);
+
+  return (
+    <div className="print-area">
+      <div className="card">
+        <div className="no-print" style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+          <button className="btn sm" onClick={() => window.print()}>🖨 Print / PDF</button>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", borderBottom: "2px solid var(--gold)", paddingBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>Goalie Scouting Report</h2>
+          <span className="muted" style={{ fontSize: 12, fontFamily: "var(--font-mono)" }}>P35 · {today}</span>
+        </div>
+
+        {!consent && (
+          <div style={{ background: "rgba(224,103,90,.12)", border: "1px solid #e0675a", borderRadius: 8, padding: "8px 12px", margin: "12px 0", fontSize: 13 }}>
+            ⚠ Consent not on record for this athlete. Do not share externally without explicit authorization.
+          </div>
+        )}
+
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 20, margin: "14px 0" }}>
+          <ReportField label="Name" value={goalie?.full_name || goalie?.last_name || "—"} />
+          <ReportField label="Birth year" value={goalie?.year_of_birth ? `${goalie.year_of_birth}${age != null ? ` (age ${age})` : ""}` : "—"} />
+          <ReportField label="Category" value={goalie?.category || "—"} />
+          <ReportField label="Catches" value={goalie?.catches === "L" ? "Left" : goalie?.catches === "R" ? "Right" : "—"} />
+          <ReportField label="Height" value={goalie?.height_cm ? `${goalie.height_cm} cm` : "—"} />
+          <ReportField label="Period" value={periodLabel} />
+        </div>
+
+        {hasLab && (
+          <>
+            <h3 style={{ margin: "14px 0 6px", fontSize: 14, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--mut)" }}>On-ice performance</h3>
+            <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
+              <Kpi label="Games" value={String(oice.n)} />
+              <Kpi label="SVG%" value={pc(oice.svg)} sub={oiceBench.svg != null ? "cat. " + pc(oiceBench.svg) : undefined} good={oice.svg != null && oiceBench.svg != null ? oice.svg >= oiceBench.svg : undefined} />
+              <Kpi label="GSAA (total)" value={oice.gsaaTot != null ? oice.gsaaTot.toFixed(2) : "—"} good={oice.gsaaTot != null ? oice.gsaaTot >= 0 : undefined} />
+              <Kpi label="GxGC" value={oice.gxgc != null ? oice.gxgc.toFixed(2) : "—"} sub={oTag ? oTag[0] : undefined} />
+              <Kpi label="GA / game" value={oice.ga != null ? oice.ga.toFixed(2) : "—"} sub={oiceBench.ga != null ? "cat. " + oiceBench.ga.toFixed(2) : undefined} good={oice.ga != null && oiceBench.ga != null ? oice.ga <= oiceBench.ga : undefined} />
+            </div>
+          </>
+        )}
+
+        {hasSp && (
+          <>
+            <h3 style={{ margin: "18px 0 6px", fontSize: 14, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--mut)" }}>Technical profile (vs category)</h3>
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ flex: "1 1 320px", minWidth: 280 }}>
+                <RadarChart
+                  labels={SKILLS.map((s) => s[1])}
+                  datasets={[
+                    { label: goalie?.full_name || "Goalie", data: SKILLS.map(([k]) => myAvg[k] ?? 0), backgroundColor: "rgba(201,165,100,.25)", borderColor: "#c9a564", pointBackgroundColor: "#c9a564" },
+                    { label: "Category", data: SKILLS.map(([k]) => benchAvg[k] ?? 0), backgroundColor: "rgba(120,160,210,.12)", borderColor: "#6f93c0", pointBackgroundColor: "#6f93c0" },
+                  ]}
+                />
+              </div>
+              <div style={{ flex: "1 1 220px" }}>
+                <div style={{ fontSize: 13, marginBottom: 6 }}>Overall rating: <b>{myOverall != null ? myOverall.toFixed(2) : "—"}</b> <span className="muted">/ 5{benchOverall != null ? ` · cat. ${benchOverall.toFixed(2)}` : ""}</span></div>
+                <div style={{ color: "var(--ok)", fontWeight: 700, fontSize: 12 }}>Strengths</div>
+                {strengths.map((s) => <div key={s.label} style={{ fontSize: 13 }}>{s.label} <span className="muted">{s.my?.toFixed(2)}</span></div>)}
+                <div style={{ color: "#e0a23c", fontWeight: 700, fontSize: 12, marginTop: 6 }}>Development</div>
+                {weaknesses.map((s) => <div key={s.label} style={{ fontSize: 13 }}>{s.label} <span className="muted">{s.my?.toFixed(2)}</span></div>)}
+              </div>
+            </div>
+          </>
+        )}
+
+        {assessment.length > 0 && (
+          <>
+            <h3 style={{ margin: "18px 0 6px", fontSize: 14, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--mut)" }}>Assessment</h3>
+            <p style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>{assessment.join(" ")}</p>
+          </>
+        )}
+
+        <div className="muted" style={{ fontSize: 10, marginTop: 18, borderTop: "1px solid var(--line-soft)", paddingTop: 6 }}>
+          Generated by P35 Sports · Objective metrics only. GSAA = Goals Saved Above Average; GxGC = goal quality per chance; SVG% = save percentage.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReportField({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="muted" style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: ".4px" }}>{label}</div>
+      <div style={{ fontWeight: 700, fontSize: 15 }}>{value}</div>
+    </div>
   );
 }
 

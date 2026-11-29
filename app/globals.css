@@ -923,3 +923,15 @@ details.extra[open] summary::before {
   width: auto;
   min-width: 140px;
 }
+
+/* ===== Stampa report scout ===== */
+@media print {
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .no-print { display: none !important; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; left: 0; top: 0; width: 100%; }
+  .print-area .card { box-shadow: none !important; border: none !important; color: #111 !important; background: #fff !important; }
+  .print-area .muted { color: #555 !important; }
+  .print-area h2, .print-area h3, .print-area b { color: #111 !important; }
+}
