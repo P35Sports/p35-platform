@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ymd, addDays } from "@/lib/dates";
 import { RadarChart, LineChart } from "@/app/athlete/charts";
+import { Scatter } from "react-chartjs-2";
 import { sb } from "./sb";
 
 type Row = any;
@@ -229,6 +230,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
                 </table>
               </div>
             </div>
+            <OnIceScatter lab={lab} />
           </>
         )
       ) : mine.length === 0 ? (
@@ -364,6 +366,35 @@ function SpAnalysis({ mine }: { mine: Row[] }) {
         </table>
       </div>
     </>
+  );
+}
+
+function OnIceScatter({ lab }: { lab: Row[] }) {
+  const pts = lab.filter((r) => r.exp_gc != null && r.gxgc != null)
+    .map((r) => ({ x: Number(r.exp_gc), y: Number(r.gxgc), op: r.opponent, d: r.game_date }));
+  if (pts.length < 2) return null;
+  const colors = pts.map((p) => { const t = gxgcTag(p.y); return t ? t[1] : "#888"; });
+  return (
+    <div className="card">
+      <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>ExpGC vs GxGC</h3>
+      <p className="muted" style={{ fontSize: 12, margin: "0 0 10px" }}>Ogni punto è una partita: quantità di occasioni concesse (asse X) vs qualità delle parate sulle occasioni (asse Y, più alto = meglio).</p>
+      <div style={{ height: 260 }}>
+        <Scatter
+          data={{ datasets: [{ label: "Partite", data: pts, pointBackgroundColor: colors, pointBorderColor: colors, pointRadius: 5 }] }}
+          options={{
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: (c: any) => { const p = pts[c.dataIndex]; return `${p.d} ${p.op || ""}: ExpGC ${p.x.toFixed(1)}, GxGC ${p.y.toFixed(1)}`; } } },
+            },
+            scales: {
+              x: { title: { display: true, text: "Expected GC", color: "#93a6c0" }, ticks: { color: "#93a6c0" }, grid: { color: "#1c2b42" } },
+              y: { title: { display: true, text: "GxGC", color: "#93a6c0" }, suggestedMin: 0, suggestedMax: 10, ticks: { color: "#93a6c0" }, grid: { color: "#1c2b42" } },
+            },
+          }}
+        />
+      </div>
+    </div>
   );
 }
 
