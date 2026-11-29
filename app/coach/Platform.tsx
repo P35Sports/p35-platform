@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ymd, addDays } from "@/lib/dates";
 import { RadarChart, LineChart } from "@/app/athlete/charts";
-import { Scatter } from "react-chartjs-2";
+import { Scatter, Line } from "react-chartjs-2";
 import { sb } from "./sb";
 
 type Row = any;
@@ -54,6 +54,8 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
   const [lab, setLab] = useState<Row[]>([]);     // partite on-ice del portiere
   const [labBench, setLabBench] = useState<Row[]>([]); // partite categoria (benchmark)
   const [shots, setShots] = useState<Row[]>([]); // tiri (shot map)
+  const [games, setGames] = useState<Row[]>([]); // elenco partite (selettore)
+  const [gameSel, setGameSel] = useState("");    // game_date scelta ('' = aggregato)
   const [loading, setLoading] = useState(false);
 
   const inScope = (g: Row) => !allowedCats || allowedCats.includes(g.category) || (g.extra_categories || []).some((c: string) => allowedCats!.includes(c));
@@ -97,13 +99,28 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
       setLabBench((b as any).data || []);
     } else { setLab([]); setLabBench([]); }
     if (mode === "shotmap") {
-      const { data } = await sb.from("shots").select("ice_x,ice_y,net_zone,is_goal,result").eq("goalie_id", gid).gte("game_date", fromDate);
+      const { data } = await sb.from("shots").select("ice_x,ice_y,net_zone,is_goal,result,shot_type,situation,gc_type,game_date").eq("goalie_id", gid).gte("game_date", fromDate);
       setShots(data || []);
     } else { setShots([]); }
     setLoading(false);
   }, [gid, goalie, fromDate, mode]);
 
   useEffect(() => { load(); }, [load]);
+
+  // elenco partite per il selettore (on-ice / shot map)
+  useEffect(() => {
+    setGameSel("");
+    if (!gid) { setGames([]); return; }
+    sb.from("goalie_lab_metrics").select("game_date,opponent").eq("goalie_id", gid).gte("game_date", fromDate).order("game_date", { ascending: false })
+      .then(({ data }: { data: Row[] | null }) => {
+        const seen = new Set<string>();
+        setGames((data || []).filter((r) => { if (seen.has(r.game_date)) return false; seen.add(r.game_date); return true; }));
+      });
+  }, [gid, fromDate]);
+
+  // filtro partita singola
+  const labView = gameSel ? lab.filter((r) => r.game_date === gameSel) : lab;
+  const shotsView = gameSel ? shots.filter((s) => s.game_date === gameSel) : shots;
 
   const myAvg = useMemo(() => Object.fromEntries(SKILLS.map(([k]) => [k, avg(mine, k)])), [mine]);
   const benchAvg = useMemo(() => Object.fromEntries(SKILLS.map(([k]) => [k, avg(benchRows, k)])), [benchRows]);
@@ -117,21 +134,22 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
   const strengths = deltas.slice(0, 3);
   const weaknesses = deltas.slice(-3).reverse();
 
-  // aggregati on-ice
+  // aggregati on-ice (rispettano il filtro partita singola)
   const oice = useMemo(() => {
-    const n = lab.length;
-    const sumK = (k: string) => lab.reduce((a, r) => a + (r[k] != null ? Number(r[k]) : 0), 0);
+    const L = gameSel ? lab.filter((r) => r.game_date === gameSel) : lab;
+    const n = L.length;
+    const sumK = (k: string) => L.reduce((a, r) => a + (r[k] != null ? Number(r[k]) : 0), 0);
     return {
       n,
-      svg: avg(lab, "sv_n"),
-      gsaaTot: lab.length ? sumK("gsaa") : null,
-      gxgc: avg(lab, "gxgc"),
-      ga: avg(lab, "goals_against"),
-      slot: avg(lab, "slot_shots"),
-      reb: n ? lab.reduce((a, r) => a + (Number(r.gc_rebounds) || 0) + (Number(r.easy_rebounds) || 0), 0) / n : null,
-      gcTot: n ? lab.reduce((a, r) => a + (Number(r.gc_a) || 0) + (Number(r.gc_b) || 0) + (Number(r.gc_c) || 0), 0) / n : null,
+      svg: avg(L, "sv_n"),
+      gsaaTot: L.length ? sumK("gsaa") : null,
+      gxgc: avg(L, "gxgc"),
+      ga: avg(L, "goals_against"),
+      slot: avg(L, "slot_shots"),
+      reb: n ? L.reduce((a, r) => a + (Number(r.gc_rebounds) || 0) + (Number(r.easy_rebounds) || 0), 0) / n : null,
+      gcTot: n ? L.reduce((a, r) => a + (Number(r.gc_a) || 0) + (Number(r.gc_b) || 0) + (Number(r.gc_c) || 0), 0) / n : null,
     };
-  }, [lab]);
+  }, [lab, gameSel]);
   const oiceBench = useMemo(() => ({
     svg: avg(labBench, "sv_n"), gsaa: avg(labBench, "gsaa"), ga: avg(labBench, "goals_against"),
   }), [labBench]);
@@ -154,6 +172,14 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
               <option value="all">Tutto lo storico</option>
             </select>
           </label>
+          {(mode === "onice" || mode === "shotmap") && games.length > 0 && (
+            <label className="fld">Vista
+              <select value={gameSel} onChange={(e) => setGameSel(e.target.value)}>
+                <option value="">Aggregato ({games.length} partite)</option>
+                {games.map((g) => <option key={g.game_date} value={g.game_date}>{g.game_date} · {g.opponent || "?"}</option>)}
+              </select>
+            </label>
+          )}
           <div style={{ flex: 1 }} />
           <div className="scope-seg" style={{ display: "inline-flex", gap: 4 }}>
             <button className={"btn sm" + (mode === "sp" ? "" : " ghost")} onClick={() => setMode("sp")}>SP (skill)</button>
@@ -178,7 +204,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
       ) : mode === "spanalysis" ? (
         mine.length === 0 ? <div className="card muted">Nessuna sessione SP per questo portiere nel periodo scelto.</div> : <SpAnalysis mine={mine} />
       ) : mode === "shotmap" ? (
-        <ShotMap shots={shots} />
+        <ShotMap shots={shotsView} />
       ) : mode === "report" ? (
         <ScoutReport goalie={goalie} periodLabel={period === "season" ? "Current season" : period === "d90" ? "Last 90 days" : "All-time"}
           oice={oice} oiceBench={oiceBench} oTag={oTag} myAvg={myAvg} benchAvg={benchAvg} myOverall={myOverall} benchOverall={benchOverall}
@@ -198,6 +224,8 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
               <Kpi label="Rebound / gara" value={oice.reb != null ? oice.reb.toFixed(1) : "—"} />
             </div>
 
+            {!gameSel && <OnIceTrend lab={labView} />}
+
             <div className="card">
               <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Partite</h3>
               <div style={{ overflowX: "auto" }}>
@@ -211,7 +239,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
                     </tr>
                   </thead>
                   <tbody>
-                    {lab.slice(0, 30).map((r) => {
+                    {labView.slice(0, 30).map((r) => {
                       const tag = gxgcTag(r.gxgc != null ? Number(r.gxgc) : null);
                       const gs = r.gsaa != null ? Number(r.gsaa) : null;
                       return (
@@ -230,17 +258,23 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
                 </table>
               </div>
             </div>
-            <OnIceScatter lab={lab} />
+            {!gameSel && <OnIceScatter lab={labView} />}
           </>
         )
       ) : mine.length === 0 ? (
         <div className="card muted">Nessuna sessione SP per questo portiere nel periodo scelto.</div>
       ) : (
         <>
-          <div className="card" style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+          <div className="card" style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
             <Kpi label="Sessioni" value={String(mine.length)} />
             <Kpi label="Overall (media)" value={myOverall != null ? myOverall.toFixed(2) : "—"} sub={benchOverall != null ? `cat. ${benchOverall.toFixed(2)}` : undefined} />
             <Kpi label="vs categoria" value={myOverall != null && benchOverall != null ? (myOverall - benchOverall >= 0 ? "+" : "") + (myOverall - benchOverall).toFixed(2) : "—"} good={myOverall != null && benchOverall != null ? myOverall >= benchOverall : undefined} />
+            {(() => { const ln = mine.find((r) => r.note && String(r.note).trim()); return ln ? (
+              <div style={{ flex: "1 1 220px", minWidth: 200, borderLeft: "1px solid var(--line-soft)", paddingLeft: 14 }}>
+                <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".4px" }}>Nota recente · {ln.session_date}{ln.overall_rating != null ? ` · overall ${ln.overall_rating}` : ""}</div>
+                <div style={{ fontSize: 13, marginTop: 2 }}>{ln.note}</div>
+              </div>
+            ) : null; })()}
           </div>
 
           <div className="card">
@@ -336,6 +370,17 @@ function SpAnalysis({ mine }: { mine: Row[] }) {
       </div>
 
       <div className="card">
+        <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Profilo: inizio vs recente</h3>
+        <RadarChart
+          labels={SKILLS.map((s) => s[1])}
+          datasets={[
+            { label: "Inizio periodo", data: SKILLS.map(([k]) => avg(early, k) ?? 0), backgroundColor: "rgba(120,160,210,.14)", borderColor: "#6f93c0", pointBackgroundColor: "#6f93c0" },
+            { label: "Recente", data: SKILLS.map(([k]) => avg(recent, k) ?? 0), backgroundColor: "rgba(201,165,100,.25)", borderColor: "#c9a564", pointBackgroundColor: "#c9a564" },
+          ]}
+        />
+      </div>
+
+      <div className="card">
         <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>Progressi</h3>
         <p className="muted" style={{ fontSize: 12, margin: "0 0 10px" }}>
           Media del primo terzo del periodo vs l&apos;ultimo terzo ({early.length} vs {recent.length} sessioni).
@@ -366,6 +411,39 @@ function SpAnalysis({ mine }: { mine: Row[] }) {
         </table>
       </div>
     </>
+  );
+}
+
+function OnIceTrend({ lab }: { lab: Row[] }) {
+  const asc = [...lab].sort((a, b) => (a.game_date || "").localeCompare(b.game_date || ""));
+  if (asc.length < 2) return null;
+  const labels = asc.map((r) => r.game_date);
+  const gsaa = asc.map((r) => (r.gsaa != null ? Number(r.gsaa) : null));
+  const svg = asc.map((r) => (r.sv_n != null ? Number(r.sv_n) * 100 : null));
+  const baseX = { ticks: { color: "#7a90b0", font: { size: 9 }, maxRotation: 60, minRotation: 60 }, grid: { display: false } };
+  const baseY = { ticks: { color: "#7a90b0", font: { size: 9 } }, grid: { color: "rgba(255,255,255,.06)" } };
+  return (
+    <div className="card" style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
+      <div style={{ flex: "1 1 320px", minWidth: 280 }}>
+        <h3 style={{ margin: "0 0 6px", fontSize: 14 }}>GSAA per partita</h3>
+        <div style={{ height: 200 }}>
+          <Line
+            data={{ labels, datasets: [{ data: gsaa, borderColor: "#9fb0c8", borderWidth: 2, pointRadius: 2, tension: 0.25, spanGaps: true, fill: { target: { value: 0 }, above: "rgba(34,197,94,.28)", below: "rgba(239,68,68,.30)" } }] }}
+            options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: baseX, y: baseY } }}
+          />
+        </div>
+        <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>verde sopra 0 = sopra la media · rosso sotto 0 = sotto</div>
+      </div>
+      <div style={{ flex: "1 1 320px", minWidth: 280 }}>
+        <h3 style={{ margin: "0 0 6px", fontSize: 14 }}>SVG% per partita</h3>
+        <div style={{ height: 200 }}>
+          <Line
+            data={{ labels, datasets: [{ data: svg, borderColor: "#3b82f6", backgroundColor: "rgba(59,130,246,.12)", borderWidth: 2, pointRadius: 2, tension: 0.25, spanGaps: true, fill: true }] }}
+            options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: baseX, y: { ...baseY, suggestedMin: 70, suggestedMax: 100 } } }}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -593,7 +671,12 @@ function Rankings({ goalies, fromDate, highlightGid }: { goalies: Row[]; fromDat
 const NETGRID = [["Alto sx", "Alto centro", "Alto dx"], ["Med sx", "5-hole", "Med dx"], ["Basso sx", "Basso centro", "Basso dx"]];
 
 function ShotMap({ shots }: { shots: Row[] }) {
-  const pts = shots.filter((s) => s.ice_x != null && s.ice_y != null && +s.ice_x > 0 && +s.ice_y > 0);
+  const [fType, setFType] = useState("");   // filtro shot_type
+  const [fSit, setFSit] = useState("");     // filtro situazione
+  const types = [...new Set(shots.map((s) => s.shot_type).filter(Boolean))].sort();
+  const sits = [...new Set(shots.map((s) => s.situation).filter(Boolean))].sort();
+  const base = shots.filter((s) => (!fType || s.shot_type === fType) && (!fSit || s.situation === fSit));
+  const pts = base.filter((s) => s.ice_x != null && s.ice_y != null && +s.ice_x > 0 && +s.ice_y > 0);
   const saves = pts.filter((s) => !s.is_goal);
   const goals = pts.filter((s) => s.is_goal);
   // costanti rink (portate dal planner): viewBox 520x620
@@ -604,12 +687,33 @@ function ShotMap({ shots }: { shots: Row[] }) {
 
   // griglia porta
   const zm: Record<string, { n: number; g: number }> = {};
-  shots.filter((s) => s.net_zone).forEach((s) => { (zm[s.net_zone] ||= { n: 0, g: 0 }); zm[s.net_zone].n++; if (s.is_goal) zm[s.net_zone].g++; });
+  base.filter((s) => s.net_zone).forEach((s) => { (zm[s.net_zone] ||= { n: 0, g: 0 }); zm[s.net_zone].n++; if (s.is_goal) zm[s.net_zone].g++; });
   const haveNet = Object.keys(zm).length > 0;
 
-  if (!pts.length && !haveNet) return <div className="card muted">Nessun tiro con coordinate per questo portiere nel periodo scelto.</div>;
+  // SV% per tipo di azione (sull'intero set, non filtrato)
+  const byType: Record<string, { n: number; g: number }> = {};
+  shots.forEach((s) => { const k = s.shot_type || "—"; (byType[k] ||= { n: 0, g: 0 }); byType[k].n++; if (s.is_goal) byType[k].g++; });
+
+  if (!shots.length) return <div className="card muted">Nessun tiro per questo portiere nel periodo scelto.</div>;
 
   return (
+   <>
+    <div className="card">
+      <div className="toolbar">
+        <label className="fld">Tipo tiro
+          <select value={fType} onChange={(e) => setFType(e.target.value)}>
+            <option value="">— tutti —</option>
+            {types.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </label>
+        <label className="fld">Situazione
+          <select value={fSit} onChange={(e) => setFSit(e.target.value)}>
+            <option value="">— tutte —</option>
+            {sits.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </label>
+      </div>
+    </div>
     <div className="card" style={{ display: "flex", gap: 24, flexWrap: "wrap", justifyContent: "center" }}>
       {/* RINK */}
       <div style={{ flex: "1 1 320px", maxWidth: 360 }}>
@@ -656,6 +760,30 @@ function ShotMap({ shots }: { shots: Row[] }) {
         <div style={{ fontSize: 11, color: "var(--mut)", marginTop: 6 }}>gol/tiri per zona · più rosso = più gol subiti</div>
       </div>
     </div>
+    {Object.keys(byType).length > 0 && (
+      <div className="card">
+        <h3 style={{ margin: "0 0 8px", fontSize: 14, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--mut)" }}>Per tipo di azione</h3>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead>
+            <tr style={{ textAlign: "left", color: "var(--mut)", fontSize: 11, textTransform: "uppercase" }}>
+              <th style={{ padding: "4px" }}>Tipo</th><th style={{ padding: "4px", textAlign: "center" }}>Tiri</th><th style={{ padding: "4px", textAlign: "center" }}>Gol</th><th style={{ padding: "4px", textAlign: "center" }}>SV%</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(byType).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => (
+              <tr key={k} style={{ borderTop: "1px solid var(--line-soft)", cursor: "pointer", background: fType === k ? "rgba(201,165,100,.14)" : undefined }} onClick={() => setFType(fType === k ? "" : k)}>
+                <td style={{ padding: "5px 4px", fontWeight: 600 }}>{k}</td>
+                <td style={{ padding: "5px 4px", textAlign: "center" }}>{v.n}</td>
+                <td style={{ padding: "5px 4px", textAlign: "center" }}>{v.g}</td>
+                <td style={{ padding: "5px 4px", textAlign: "center", fontWeight: 700 }}>{v.n ? ((v.n - v.g) / v.n * 100).toFixed(0) + "%" : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>Tocca una riga per filtrare la mappa su quel tipo.</div>
+      </div>
+    )}
+   </>
   );
 }
 
