@@ -26,6 +26,7 @@ export function Energia({ allowedCats = null }: { allowedCats?: string[] | null 
   const [logs, setLogs] = useState<Row[]>([]);
   const [abs, setAbs] = useState<Row[]>([]);
   const [gid, setGid] = useState("");
+  const [ratings, setRatings] = useState<Row[]>([]);
   const [scope, setScope] = useState<"mine" | "all">("mine");
   const [fCat, setFCat] = useState("");
   const [period, setPeriod] = useState<"week" | "month">("week");
@@ -47,6 +48,12 @@ export function Energia({ allowedCats = null }: { allowedCats?: string[] | null 
       setLoading(false);
     })();
   }, []);
+
+  useEffect(() => {
+    if (!gid) { setRatings([]); return; }
+    sb.from("session_coach_ratings").select("session_date,effort,intensity,technical,note,owner_id").eq("goalie_id", gid).order("session_date", { ascending: false })
+      .then(({ data }: { data: Row[] | null }) => setRatings(data || []));
+  }, [gid]);
 
   const range = useMemo(() => {
     if (period === "week") {
@@ -252,6 +259,35 @@ export function Energia({ allowedCats = null }: { allowedCats?: string[] | null 
                 </tbody>
               </table>
             </div>
+          </div>
+
+          <div className="card">
+            <h3 style={{ margin: "0 0 4px" }}>Valutazioni allenamento</h3>
+            <p className="muted" style={{ fontSize: 12, margin: "0 0 10px" }}>Valutazioni delle sessioni (anche quelle inserite dagli assistenti). Scala 1–5.</p>
+            {ratings.length === 0 ? (
+              <span className="muted" style={{ fontSize: 13 }}>Nessuna valutazione per questo portiere.</span>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ textAlign: "left", color: "var(--mut)", fontSize: 11, textTransform: "uppercase" }}>
+                      <th style={{ padding: "4px" }}>Data</th><th style={{ padding: "4px", textAlign: "center" }}>Impegno</th><th style={{ padding: "4px", textAlign: "center" }}>Intensità</th><th style={{ padding: "4px", textAlign: "center" }}>Tecnica</th><th style={{ padding: "4px" }}>Nota</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ratings.slice(0, 30).map((r, i) => (
+                      <tr key={i} style={{ borderTop: "1px solid var(--line-soft)" }}>
+                        <td style={{ padding: "5px 4px", whiteSpace: "nowrap" }}>{r.session_date}</td>
+                        <td style={{ padding: "5px 4px", textAlign: "center" }}>{r.effort ?? "—"}</td>
+                        <td style={{ padding: "5px 4px", textAlign: "center" }}>{r.intensity ?? "—"}</td>
+                        <td style={{ padding: "5px 4px", textAlign: "center" }}>{r.technical ?? "—"}</td>
+                        <td style={{ padding: "5px 4px", color: "var(--mut)" }}>{r.note || ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </>
       )}
