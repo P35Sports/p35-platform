@@ -202,7 +202,7 @@ export function Energia({ allowedCats = null }: { allowedCats?: string[] | null 
                   datasets: [
                     { type: "bar" as const, label: "Carico (sRPE)", data: chartLoad, backgroundColor: barColors, borderRadius: 3, yAxisID: "y", order: 2 },
                     { type: "line" as const, label: "Readiness (1–5)", data: chartReadiness, borderColor: "#c9a564", backgroundColor: "transparent", tension: 0.3, pointRadius: 3, spanGaps: true, yAxisID: "y1", order: 1 },
-                    { type: "line" as const, label: "Sonno (h)", data: chartSleep, borderColor: "#35b0e6", backgroundColor: "transparent", borderDash: [5, 3], tension: 0.3, pointRadius: 2, spanGaps: true, yAxisID: "y1", order: 0 },
+                    { type: "line" as const, label: "Sonno (h)", data: chartSleep, borderColor: "#4ac6e6", backgroundColor: "transparent", borderWidth: 2.5, tension: 0.3, pointRadius: 3, pointBackgroundColor: "#4ac6e6", spanGaps: true, yAxisID: "y1", order: 0 },
                   ],
                 }}
                 options={{
