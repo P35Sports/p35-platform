@@ -46,12 +46,13 @@ function gxgcTag(v: number | null): [string, string] | null {
 export function Platform({ allowedCats = null }: { allowedCats?: string[] | null }) {
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [gid, setGid] = useState("");
-  const [mode, setMode] = useState<"sp" | "onice" | "report">("sp");
+  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap">("sp");
   const [period, setPeriod] = useState<"season" | "d90" | "all">("season");
   const [mine, setMine] = useState<Row[]>([]);   // sessioni SP del portiere
   const [benchRows, setBenchRows] = useState<Row[]>([]); // sessioni SP categoria (benchmark)
   const [lab, setLab] = useState<Row[]>([]);     // partite on-ice del portiere
   const [labBench, setLabBench] = useState<Row[]>([]); // partite categoria (benchmark)
+  const [shots, setShots] = useState<Row[]>([]); // tiri (shot map)
   const [loading, setLoading] = useState(false);
 
   const inScope = (g: Row) => !allowedCats || allowedCats.includes(g.category) || (g.extra_categories || []).some((c: string) => allowedCats!.includes(c));
@@ -94,6 +95,10 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
       setLab(m.data || []);
       setLabBench((b as any).data || []);
     } else { setLab([]); setLabBench([]); }
+    if (mode === "shotmap") {
+      const { data } = await sb.from("shots").select("ice_x,ice_y,net_zone,is_goal,result").eq("goalie_id", gid).gte("game_date", fromDate);
+      setShots(data || []);
+    } else { setShots([]); }
     setLoading(false);
   }, [gid, goalie, fromDate, mode]);
 
@@ -152,6 +157,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
           <div className="scope-seg" style={{ display: "inline-flex", gap: 4 }}>
             <button className={"btn sm" + (mode === "sp" ? "" : " ghost")} onClick={() => setMode("sp")}>SP (skill)</button>
             <button className={"btn sm" + (mode === "onice" ? "" : " ghost")} onClick={() => setMode("onice")}>On-ice (partite)</button>
+            <button className={"btn sm" + (mode === "shotmap" ? "" : " ghost")} onClick={() => setMode("shotmap")}>Shot map</button>
             <button className={"btn sm" + (mode === "report" ? "" : " ghost")} onClick={() => setMode("report")}>Report scout</button>
           </div>
         </div>
@@ -161,6 +167,8 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         <div className="card muted">Seleziona un portiere per vedere il profilo SP.</div>
       ) : loading ? (
         <div className="card muted">Caricamento…</div>
+      ) : mode === "shotmap" ? (
+        <ShotMap shots={shots} />
       ) : mode === "report" ? (
         <ScoutReport goalie={goalie} periodLabel={period === "season" ? "Current season" : period === "d90" ? "Last 90 days" : "All-time"}
           oice={oice} oiceBench={oiceBench} oTag={oTag} myAvg={myAvg} benchAvg={benchAvg} myOverall={myOverall} benchOverall={benchOverall}
@@ -277,6 +285,75 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         </>
       )}
     </section>
+  );
+}
+
+const NETGRID = [["Alto sx", "Alto centro", "Alto dx"], ["Med sx", "5-hole", "Med dx"], ["Basso sx", "Basso centro", "Basso dx"]];
+
+function ShotMap({ shots }: { shots: Row[] }) {
+  const pts = shots.filter((s) => s.ice_x != null && s.ice_y != null && +s.ice_x > 0 && +s.ice_y > 0);
+  const saves = pts.filter((s) => !s.is_goal);
+  const goals = pts.filter((s) => s.is_goal);
+  // costanti rink (portate dal planner): viewBox 520x620
+  const GY = 140, GX = 260, PPM = 16;
+  const CREASE_R = 1.83 * PPM, FO_Y = GY + 6 * PPM, FO_R = 4.5 * PPM;
+  const FO_LX = GX - 6.7 * PPM, FO_RX = GX + 6.7 * PPM;
+  const BLUE_Y = GY + 17.28 * PPM, RED_Y = GY + 30 * PPM, GOAL_W = 1.83 * PPM;
+
+  // griglia porta
+  const zm: Record<string, { n: number; g: number }> = {};
+  shots.filter((s) => s.net_zone).forEach((s) => { (zm[s.net_zone] ||= { n: 0, g: 0 }); zm[s.net_zone].n++; if (s.is_goal) zm[s.net_zone].g++; });
+  const haveNet = Object.keys(zm).length > 0;
+
+  if (!pts.length && !haveNet) return <div className="card muted">Nessun tiro con coordinate per questo portiere nel periodo scelto.</div>;
+
+  return (
+    <div className="card" style={{ display: "flex", gap: 24, flexWrap: "wrap", justifyContent: "center" }}>
+      {/* RINK */}
+      <div style={{ flex: "1 1 320px", maxWidth: 360 }}>
+        <h3 style={{ margin: "0 0 8px", fontSize: 14, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--mut)" }}>Posizione tiri (ghiaccio)</h3>
+        {pts.length === 0 ? <div className="muted" style={{ fontSize: 13 }}>Nessuna coordinata ghiaccio.</div> : (
+          <svg viewBox="0 0 520 620" style={{ width: "100%", maxWidth: 340, background: "#fff", border: "1.5px solid #c8445a", borderRadius: 38, display: "block", margin: "0 auto" }}>
+            <line x1="0" y1={GY} x2="520" y2={GY} stroke="#c8445a" strokeWidth="2" />
+            <path d={`M ${GX - CREASE_R} ${GY} A ${CREASE_R} ${CREASE_R} 0 0 1 ${GX + CREASE_R} ${GY}`} fill="#c8dcf0" fillOpacity=".6" stroke="#3a6db0" strokeWidth="1" />
+            <polygon points={`${GX - GOAL_W / 2},${GY + 2} ${GX + GOAL_W / 2},${GY + 2} ${FO_RX},${FO_Y} ${FO_LX},${FO_Y}`} fill="#c8dcf0" fillOpacity=".4" stroke="#3a6db0" strokeWidth="1.2" strokeOpacity=".6" />
+            <circle cx={FO_LX} cy={FO_Y} r={FO_R} fill="none" stroke="#c8445a" strokeWidth="1.8" />
+            <circle cx={FO_LX} cy={FO_Y} r="3" fill="#c8445a" />
+            <circle cx={FO_RX} cy={FO_Y} r={FO_R} fill="none" stroke="#c8445a" strokeWidth="1.8" />
+            <circle cx={FO_RX} cy={FO_Y} r="3" fill="#c8445a" />
+            <line x1="0" y1={BLUE_Y} x2="520" y2={BLUE_Y} stroke="#3a6db0" strokeWidth="7" strokeOpacity=".8" />
+            <line x1="0" y1={RED_Y} x2="520" y2={RED_Y} stroke="#c8445a" strokeWidth="5" strokeDasharray="12,8" />
+            <rect x={GX - GOAL_W / 2} y={GY - 8} width={GOAL_W} height="8" fill="none" stroke="#c8445a" strokeWidth="2.5" />
+            {saves.map((s, i) => <circle key={"s" + i} cx={(+s.ice_x).toFixed(1)} cy={(+s.ice_y).toFixed(1)} r="5" fill="#3b82f6" fillOpacity=".7" stroke="#0f2540" strokeWidth=".5" />)}
+            {goals.map((s, i) => <circle key={"g" + i} cx={(+s.ice_x).toFixed(1)} cy={(+s.ice_y).toFixed(1)} r="7" fill="#ef4444" fillOpacity=".9" stroke="#fff" strokeWidth="1.5" />)}
+          </svg>
+        )}
+        <div style={{ fontSize: 12, color: "var(--mut)", marginTop: 6, textAlign: "center" }}>
+          <span style={{ color: "#3b82f6" }}>● save</span> · <span style={{ color: "#ef4444" }}>● goal</span> · {pts.length} tiri ({goals.length} gol)
+        </div>
+      </div>
+
+      {/* NET GRID */}
+      <div style={{ flex: "1 1 240px", maxWidth: 300 }}>
+        <h3 style={{ margin: "0 0 8px", fontSize: 14, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--mut)" }}>Zona porta (gol / tiri)</h3>
+        {!haveNet ? <div className="muted" style={{ fontSize: 13 }}>Nessuna zona porta registrata.</div> : (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 4 }}>
+            {NETGRID.flat().map((lbl) => {
+              const v = zm[lbl] || { n: 0, g: 0 };
+              const ratio = v.n ? v.g / v.n : 0;
+              const bg = v.n ? `rgba(239,68,68,${(0.1 + ratio * 0.6).toFixed(2)})` : "transparent";
+              return (
+                <div key={lbl} style={{ background: bg, border: "1px solid var(--line-soft)", borderRadius: 6, padding: "10px 4px", textAlign: "center", minHeight: 54 }}>
+                  <div style={{ fontSize: 10, color: "var(--mut)" }}>{lbl}</div>
+                  <div style={{ fontSize: 15, fontWeight: 700 }}>{v.n ? `${v.g}/${v.n}` : "—"}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div style={{ fontSize: 11, color: "var(--mut)", marginTop: 6 }}>gol/tiri per zona · più rosso = più gol subiti</div>
+      </div>
+    </div>
   );
 }
 
