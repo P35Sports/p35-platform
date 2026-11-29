@@ -189,10 +189,10 @@ export function StaffCoach({ userId }: { userId: string }) {
                 <button className="btn ghost sm" onClick={() => removeCoach(i)}>Rimuovi</button>
               </div>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, marginBottom: 4, color: "var(--mut)" }}>
-                <input type="checkbox" checked={!!c.allPort} onChange={(e) => patchCoach(i, { allPort: e.target.checked })} /> Copre sempre gli allenamenti portieri (senza categoria)
+                <input type="checkbox" checked={!!c.allPort} onChange={(e) => patchCoach(i, { allPort: e.target.checked })} style={{ width: "auto", flex: "none" }} /> Copre sempre gli allenamenti portieri (senza categoria)
               </label>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, marginBottom: 8, color: "var(--mut)" }}>
-                <input type="checkbox" checked={!!c.alwaysAvail} onChange={(e) => patchCoach(i, { alwaysAvail: e.target.checked })} /> ⭐ Sempre disponibile (copre tutto, esclusi i giorni di assenza)
+                <input type="checkbox" checked={!!c.alwaysAvail} onChange={(e) => patchCoach(i, { alwaysAvail: e.target.checked })} style={{ width: "auto", flex: "none" }} /> ⭐ Sempre disponibile (copre tutto, esclusi i giorni di assenza)
               </label>
 
               <div style={{ fontSize: 11, color: "var(--mut)", textTransform: "uppercase", letterSpacing: ".5px", margin: "4px 0" }}>Disponibilità ({ym})</div>
