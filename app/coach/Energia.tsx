@@ -10,7 +10,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { DOW, MONTHS, MONTHS_FULL, ymd, addDays, startOfWeek, parseYMD } from "@/lib/dates";
 import { sb } from "./sb";
-import { LineChart } from "@/app/athlete/charts";
+import "@/app/athlete/charts"; // registra Chart.js (line/point/radial…)
+import { Chart as ChartJS, BarElement } from "chart.js";
+import { Chart as RCChart } from "react-chartjs-2";
+
+ChartJS.register(BarElement);
 
 type Row = any;
 const SRPE = (s: Row): number => (s.srpe != null ? s.srpe : (s.rpe || 0) * (s.duration_min || 0));
@@ -112,6 +116,9 @@ export function Energia({ allowedCats = null }: { allowedCats?: string[] | null 
     return (period === "week" ? DOW[d.getDay()].slice(0, 3) + " " : "") + d.getDate();
   });
   const chartLoad = days.map((ds) => srpeDay(ds));
+  const chartReadiness = days.map((ds) => { const l = logDay(ds); return l && l.readiness != null ? Number(l.readiness) : null; });
+  const chartSleep = days.map((ds) => { const l = logDay(ds); return l && l.sleep_hours != null ? Number(l.sleep_hours) : null; });
+  const barColors = days.map((ds) => { const l = logDay(ds); const r = l && l.readiness != null ? Number(l.readiness) : null; return r == null ? "#5c7a92" : r >= 4 ? "#3fcf96" : r >= 3 ? "#e0a23c" : "#ef5a4d"; });
 
   const selected = goalies.find((g) => g.id === gid);
 
@@ -179,12 +186,29 @@ export function Energia({ allowedCats = null }: { allowedCats?: string[] | null 
               <div className="kpi"><div className="k">Readiness media</div><div className="v">{rdy == null ? "—" : rdy.toFixed(1)}</div><div className="s">1–5</div></div>
               <div className="kpi"><div className="k">Sonno medio</div><div className="v">{slp == null ? "—" : slp.toFixed(1) + "h"}</div><div className="s">nel periodo</div></div>
             </div>
-            <div style={{ marginTop: 12 }}>
-              <LineChart
-                labels={chartLabels}
-                datasets={[{ label: "Carico (sRPE)", data: chartLoad, borderColor: "#5c7a92", backgroundColor: "#5c7a9233", tension: 0.3, pointRadius: 2, fill: true }]}
+            <div style={{ marginTop: 12, height: 240 }}>
+              <RCChart
+                type="bar"
+                data={{
+                  labels: chartLabels,
+                  datasets: [
+                    { type: "bar" as const, label: "Carico (sRPE)", data: chartLoad, backgroundColor: barColors, borderRadius: 3, yAxisID: "y", order: 2 },
+                    { type: "line" as const, label: "Readiness (1–5)", data: chartReadiness, borderColor: "#c9a564", backgroundColor: "transparent", tension: 0.3, pointRadius: 3, spanGaps: true, yAxisID: "y1", order: 1 },
+                    { type: "line" as const, label: "Sonno (h)", data: chartSleep, borderColor: "#35b0e6", backgroundColor: "transparent", borderDash: [5, 3], tension: 0.3, pointRadius: 2, spanGaps: true, yAxisID: "y1", order: 0 },
+                  ],
+                }}
+                options={{
+                  responsive: true, maintainAspectRatio: false,
+                  plugins: { legend: { labels: { color: "#93a6c0", font: { size: 11 } } } },
+                  scales: {
+                    x: { ticks: { color: "#93a6c0", maxRotation: 60, minRotation: 0, font: { size: 9 } }, grid: { color: "#1c2b42" } },
+                    y: { position: "left", title: { display: true, text: "Carico sRPE", color: "#93a6c0" }, ticks: { color: "#93a6c0" }, grid: { color: "#1c2b42" }, beginAtZero: true },
+                    y1: { position: "right", min: 0, max: 10, title: { display: true, text: "Readiness / Sonno", color: "#93a6c0" }, ticks: { color: "#93a6c0" }, grid: { drawOnChartArea: false } },
+                  },
+                }}
               />
             </div>
+            <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>Colore barra = readiness del giorno (verde alta · oro media · rossa bassa).</div>
           </div>
 
           <div className="card">
