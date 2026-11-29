@@ -47,7 +47,7 @@ function gxgcTag(v: number | null): [string, string] | null {
 export function Platform({ allowedCats = null }: { allowedCats?: string[] | null }) {
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [gid, setGid] = useState("");
-  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap" | "rankings" | "spanalysis" | "h2h">("sp");
+  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap" | "rankings" | "spanalysis" | "h2h" | "valmatch">("sp");
   const [period, setPeriod] = useState<"season" | "d90" | "all">("season");
   const [mine, setMine] = useState<Row[]>([]);   // sessioni SP del portiere
   const [benchRows, setBenchRows] = useState<Row[]>([]); // sessioni SP categoria (benchmark)
@@ -184,6 +184,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
           <div className="scope-seg" style={{ display: "inline-flex", gap: 4 }}>
             <button className={"btn sm" + (mode === "sp" ? "" : " ghost")} onClick={() => setMode("sp")}>SP (skill)</button>
             <button className={"btn sm" + (mode === "spanalysis" ? "" : " ghost")} onClick={() => setMode("spanalysis")}>SP Analysis</button>
+            <button className={"btn sm" + (mode === "valmatch" ? "" : " ghost")} onClick={() => setMode("valmatch")}>Val. partita</button>
             <button className={"btn sm" + (mode === "onice" ? "" : " ghost")} onClick={() => setMode("onice")}>On-ice (partite)</button>
             <button className={"btn sm" + (mode === "shotmap" ? "" : " ghost")} onClick={() => setMode("shotmap")}>Shot map</button>
             <button className={"btn sm" + (mode === "rankings" ? "" : " ghost")} onClick={() => setMode("rankings")}>Rankings</button>
@@ -201,6 +202,8 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         <div className="card muted">Seleziona un portiere per vedere il profilo SP.</div>
       ) : loading ? (
         <div className="card muted">Caricamento…</div>
+      ) : mode === "valmatch" ? (
+        <ValMatch gid={gid} fromDate={fromDate} goalieName={goalie?.full_name || goalie?.last_name || ""} />
       ) : mode === "spanalysis" ? (
         mine.length === 0 ? <div className="card muted">Nessuna sessione SP per questo portiere nel periodo scelto.</div> : <SpAnalysis mine={mine} />
       ) : mode === "shotmap" ? (
@@ -330,6 +333,89 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         </>
       )}
     </section>
+  );
+}
+
+function ValMatch({ gid, fromDate, goalieName }: { gid: string; fromDate: string; goalieName: string }) {
+  const [coachRows, setCoachRows] = useState<Row[]>([]);
+  const [selfRows, setSelfRows] = useState<Row[]>([]);
+  const [sel, setSel] = useState("");
+  const [loading, setLoading] = useState(false);
+  const key = (r: Row) => (r.session_date || r.game_date) + "|" + (r.opponent || "");
+
+  useEffect(() => {
+    if (!gid) { setCoachRows([]); setSelfRows([]); return; }
+    setLoading(true);
+    Promise.all([
+      sb.from("sp_sessions").select("*").eq("goalie_id", gid).not("opponent", "is", null).gte("session_date", fromDate).order("session_date", { ascending: false }),
+      sb.from("athlete_self_sp").select("*").eq("goalie_id", gid).gte("game_date", fromDate).order("game_date", { ascending: false }),
+    ]).then(([c, s]) => { setCoachRows(c.data || []); setSelfRows(s.data || []); setLoading(false); });
+  }, [gid, fromDate]);
+
+  const matches = useMemo(() => {
+    const m: Record<string, { date: string; opp: string; coach?: Row; self?: Row }> = {};
+    coachRows.forEach((r) => { const k = key(r); (m[k] ||= { date: r.session_date, opp: r.opponent || "" }).coach = r; });
+    selfRows.forEach((r) => { const k = key(r); (m[k] ||= { date: r.game_date, opp: r.opponent || "" }).self = r; });
+    return Object.entries(m).map(([k, v]) => ({ k, ...v })).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  }, [coachRows, selfRows]);
+
+  useEffect(() => { if (!sel && matches.length) setSel(matches[0].k); }, [matches, sel]);
+  const cur = matches.find((x) => x.k === sel);
+
+  if (loading) return <div className="card muted">Caricamento…</div>;
+  if (!matches.length) return <div className="card muted">Nessuna valutazione di partita (né tua né dell&apos;atleta) nel periodo scelto.</div>;
+
+  return (
+    <>
+      <div className="card">
+        <label className="fld">Partita
+          <select value={sel} onChange={(e) => setSel(e.target.value)}>
+            {matches.map((m) => <option key={m.k} value={m.k}>{m.date} · {m.opp || "?"}{m.coach && m.self ? " ✓✓" : m.coach ? " · solo tua" : " · solo atleta"}</option>)}
+          </select>
+        </label>
+      </div>
+      {cur && (
+        <div className="card">
+          <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>{cur.date} · {cur.opp || "?"} — Allenatore vs Autovalutazione</h3>
+          <RadarChart
+            labels={SKILLS.map((s) => s[1])}
+            datasets={[
+              { label: "Allenatore (tu)", data: SKILLS.map(([k]) => cur.coach && cur.coach[k] != null ? Number(cur.coach[k]) : 0), backgroundColor: "rgba(201,165,100,.25)", borderColor: "#c9a564", pointBackgroundColor: "#c9a564" },
+              { label: "Atleta (auto)", data: SKILLS.map(([k]) => cur.self && cur.self[k] != null ? Number(cur.self[k]) : 0), backgroundColor: "rgba(120,160,210,.16)", borderColor: "#6f93c0", pointBackgroundColor: "#6f93c0" },
+            ]}
+          />
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 12 }}>
+            <thead>
+              <tr style={{ textAlign: "left", color: "var(--mut)", fontSize: 11, textTransform: "uppercase" }}>
+                <th style={{ padding: "4px" }}>Skill</th><th style={{ padding: "4px", textAlign: "center", color: "#c9a564" }}>Tu</th><th style={{ padding: "4px", textAlign: "center", color: "#6f93c0" }}>Atleta</th><th style={{ padding: "4px", textAlign: "center" }}>Δ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SKILLS.map(([k, l]) => {
+                const c = cur.coach && cur.coach[k] != null ? Number(cur.coach[k]) : null;
+                const s = cur.self && cur.self[k] != null ? Number(cur.self[k]) : null;
+                const d = c != null && s != null ? s - c : null;
+                return (
+                  <tr key={k} style={{ borderTop: "1px solid var(--line-soft)" }}>
+                    <td style={{ padding: "5px 4px", fontWeight: 600 }}>{l}</td>
+                    <td style={{ padding: "5px 4px", textAlign: "center" }}>{c != null ? c.toFixed(1) : "—"}</td>
+                    <td style={{ padding: "5px 4px", textAlign: "center" }}>{s != null ? s.toFixed(1) : "—"}</td>
+                    <td style={{ padding: "5px 4px", textAlign: "center", fontWeight: 700, color: d == null ? "var(--mut)" : Math.abs(d) >= 1 ? "#e0a23c" : "var(--mut)" }}>{d == null ? "—" : (d > 0 ? "+" : "") + d.toFixed(1)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {(cur.coach?.note || cur.self?.note) && (
+            <div style={{ marginTop: 10, fontSize: 13 }}>
+              {cur.coach?.note && <div><b style={{ color: "#c9a564" }}>Tua nota:</b> {cur.coach.note}</div>}
+              {cur.self?.note && <div style={{ marginTop: 4 }}><b style={{ color: "#6f93c0" }}>Nota atleta:</b> {cur.self.note}</div>}
+            </div>
+          )}
+          <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>Δ = autovalutazione − tua valutazione. |Δ| ≥ 1 evidenziato: dove atleta e allenatore vedono le cose diversamente.</div>
+        </div>
+      )}
+    </>
   );
 }
 
