@@ -10,11 +10,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { DOW, MONTHS, MONTHS_FULL, ymd, addDays, startOfWeek, parseYMD } from "@/lib/dates";
 import { sb } from "./sb";
-import "@/app/athlete/charts"; // registra Chart.js (line/point/radial…)
-import { Chart as ChartJS, BarElement } from "chart.js";
+import "@/app/athlete/charts"; // registra scale/elementi base (line/point/radial…)
+import { Chart as ChartJS, BarController, LineController, BarElement } from "chart.js";
 import { Chart as RCChart } from "react-chartjs-2";
 
-ChartJS.register(BarElement);
+// Il componente generico <Chart> richiede i controller registrati, non solo gli elementi.
+ChartJS.register(BarController, LineController, BarElement);
 
 type Row = any;
 const SRPE = (s: Row): number => (s.srpe != null ? s.srpe : (s.rpe || 0) * (s.duration_min || 0));
