@@ -9,7 +9,8 @@ import { sb } from "./sb";
 
 type Row = any;
 
-export function Season({ userId }: { userId: string }) {
+export function Season({ userId, allowedCats = null }: { userId: string; allowedCats?: string[] | null }) {
+  const inScope = (g: Row) => !allowedCats || allowedCats.includes(g.category) || (g.extra_categories || []).some((c: string) => allowedCats!.includes(c));
   const [rows, setRows] = useState<Row[]>([]);
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -21,7 +22,7 @@ export function Season({ userId }: { userId: string }) {
       sb.from("goalies").select("id,full_name,last_name,category,extra_categories").is("merged_into", null).order("full_name"),
     ]);
     setRows(ov.data || []);
-    setGoalies(g.data || []);
+    setGoalies((g.data || []).filter(inScope));
     setLoading(false);
   }
   useEffect(() => { load(); }, []);

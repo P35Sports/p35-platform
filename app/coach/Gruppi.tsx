@@ -14,7 +14,7 @@ import { sb } from "./sb";
 
 type Row = any;
 
-export function Gruppi({ userId }: { userId: string }) {
+export function Gruppi({ userId, allowedCats = null }: { userId: string; allowedCats?: string[] | null }) {
   const [cats, setCats] = useState<Row[]>([]);
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [cdr, setCdr] = useState<Row[]>([]);
@@ -30,12 +30,13 @@ export function Gruppi({ userId }: { userId: string }) {
       sb.from("goalies").select("id,full_name,last_name,is_own,club_id").is("merged_into", null).order("full_name"),
       sb.from("category_default_roster").select("id,category,goalie_id,for_training,for_match,club_id,owner_id"),
     ]);
-    setCats(c.data || []);
+    const cats = (c.data || []).filter((x: Row) => !allowedCats || allowedCats.includes(x.code));
+    setCats(cats);
     setGoalies(g.data || []);
     setCdr(r.data || []);
-    setSel((prev) => prev || (c.data && c.data[0]?.code) || "");
+    setSel((prev) => prev || cats[0]?.code || "");
     setLoading(false);
-  }, []);
+  }, [allowedCats]);
 
   useEffect(() => { load(); }, [load]);
 

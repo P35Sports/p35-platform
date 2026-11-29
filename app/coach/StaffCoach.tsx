@@ -33,6 +33,10 @@ export function StaffCoach({ userId }: { userId: string }) {
   const [iceEvents, setIceEvents] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
+  const [clubId, setClubId] = useState<string>("");
+  const [allCats, setAllCats] = useState<Row[]>([]);
+  const [members, setMembers] = useState<Row[]>([]);
+  const [acctDlg, setAcctDlg] = useState(false);
 
   // form nuovo coach
   const [nName, setNName] = useState(""); const [nRole, setNRole] = useState(""); const [nColor, setNColor] = useState("#3d9be1");
@@ -51,13 +55,20 @@ export function StaffCoach({ userId }: { userId: string }) {
     setFacByCat(fbc);
     setSig(catsForFac(fbc, "Sigirino")); setCor(catsForFac(fbc, "Cornèr")); setRes(catsForFac(fbc, "Reseghina"));
     const cid = me?.data?.club_id;
+    setClubId(cid || "");
     if (cid) {
       const from = ymdDate(new Date()), to = ymdDate(addDays(new Date(), 21));
-      const { data: ev } = await sb.from("calendar_events")
-        .select("id,event_date,event_type,category,title,start_time,end_time,location")
-        .eq("club_id", cid).eq("event_type", "allenamento").gte("event_date", from).lte("event_date", to)
-        .order("event_date").order("start_time");
+      const [{ data: ev }, { data: cats }, { data: mem }] = await Promise.all([
+        sb.from("calendar_events")
+          .select("id,event_date,event_type,category,title,start_time,end_time,location")
+          .eq("club_id", cid).eq("event_type", "allenamento").gte("event_date", from).lte("event_date", to)
+          .order("event_date").order("start_time"),
+        sb.from("categories").select("code,display_name,sort_order").eq("active", true).order("sort_order", { nullsFirst: false }),
+        sb.from("club_members").select("id,user_id,role,display_name,scope").eq("club_id", cid).in("role", ["assistant_coach", "coach", "team_manager"]).order("display_name"),
+      ]);
       setIceEvents(ev || []);
+      setAllCats(cats || []);
+      setMembers(mem || []);
     }
     setLoading(false);
   }, [userId]);
@@ -82,6 +93,16 @@ export function StaffCoach({ userId }: { userId: string }) {
     setCoaches((p) => [{ id: "me", name: profile?.full_name || "Io", role: "Head coach", color: "#e4322f", self: true, allPort: true, alwaysAvail: true, monthly: {}, absences: [] }, ...p]);
   }
   function removeCoach(i: number) { if (confirm("Rimuovere questo coach?")) setCoaches((p) => p.filter((_, j) => j !== i)); }
+
+  async function toggleScopeCat(m: Row, code: string) {
+    const cur: string[] = (m.scope?.categories) || [];
+    const next = cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code];
+    const scope = { ...(m.scope || {}), categories: next };
+    const { error } = await sb.from("club_members").update({ scope }).eq("id", m.id);
+    if (error) { alert(error.message); return; }
+    setMembers((p) => p.map((x) => (x.id === m.id ? { ...x, scope } : x)));
+  }
+  const roleLabel = (r: string) => r === "assistant_coach" ? "Assistente" : r === "team_manager" ? "Team manager" : r === "coach" ? "Coach di squadra" : r;
 
   function copyPrev() {
     const [y, m] = ym.split("-").map(Number);
@@ -136,6 +157,47 @@ export function StaffCoach({ userId }: { userId: string }) {
 
   return (
     <section>
+      {/* Accessi staff (account + permessi) */}
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <h3 style={{ margin: 0 }}>Accessi staff</h3>
+          <button className="btn sm" onClick={() => setAcctDlg(true)} disabled={!clubId}>+ Nuovo accesso</button>
+        </div>
+        <p className="muted" style={{ fontSize: 12, margin: "6px 0 8px" }}>
+          Account con login. <b>Assistente</b> = vede solo allenamenti ghiaccio e valuta. <b>Coach di squadra</b> = vede solo le categorie assegnate qui sotto. <b>Team manager</b> = come lo staff.
+        </p>
+        {members.length === 0 ? (
+          <span className="muted" style={{ fontSize: 13 }}>Nessun accesso staff ancora.</span>
+        ) : members.map((m) => (
+          <div key={m.id} style={{ borderTop: "1px solid var(--line-soft)", padding: "8px 0" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <b>{m.display_name || "—"}</b>
+              <span className="pill" style={{ fontSize: 10 }}>{roleLabel(m.role)}</span>
+            </div>
+            {m.role === "coach" && (
+              <div style={{ marginTop: 6 }}>
+                <span className="muted" style={{ fontSize: 11 }}>Categorie visibili:</span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                  {allCats.map((c) => {
+                    const on = ((m.scope?.categories) || []).includes(c.code);
+                    return (
+                      <button key={c.code} onClick={() => toggleScopeCat(m, c.code)}
+                        style={{ fontSize: 11, padding: "2px 8px", borderRadius: 999, cursor: "pointer",
+                          border: "1px solid " + (on ? "var(--gold)" : "var(--line-soft)"),
+                          background: on ? "rgba(201,165,100,.16)" : "transparent",
+                          color: on ? "var(--gold)" : "var(--mut)" }}>
+                        {c.code}
+                      </button>
+                    );
+                  })}
+                </div>
+                {((m.scope?.categories) || []).length === 0 && <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>Nessuna categoria → non vedrà nulla finché non ne assegni almeno una.</div>}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
       {/* Strutture per categoria */}
       <div className="card">
         <h3 style={{ margin: 0 }}>Strutture per categoria</h3>
@@ -266,6 +328,103 @@ export function StaffCoach({ userId }: { userId: string }) {
           </div>
         )}
       </div>
+
+      {acctDlg && (
+        <NewAccount clubId={clubId} allCats={allCats} onClose={() => setAcctDlg(false)} onDone={load} />
+      )}
     </section>
+  );
+}
+
+function NewAccount({ clubId, allCats, onClose, onDone }: { clubId: string; allCats: Row[]; onClose: () => void; onDone: () => void }) {
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("assistant_coach");
+  const [cats, setCats] = useState<string[]>([]);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ email: string; password: string; reused: boolean } | null>(null);
+
+  function toggle(code: string) { setCats((p) => p.includes(code) ? p.filter((c) => c !== code) : [...p, code]); }
+
+  async function create() {
+    setErr("");
+    if (!fullName.trim()) { setErr("Inserisci il nome."); return; }
+    if (!email || !/.+@.+\..+/.test(email)) { setErr("Email non valida."); return; }
+    if (role === "coach" && cats.length === 0) { setErr("Assegna almeno una categoria al coach di squadra."); return; }
+    setBusy(true);
+    const { data, error } = await sb.functions.invoke("create-staff", { body: { club_id: clubId, email, full_name: fullName, role } });
+    const e = error?.message || (data as any)?.error;
+    if (e) { setBusy(false); setErr(e); return; }
+    const d = data as any;
+    // imposta lo scope per il coach di squadra
+    if (role === "coach" && d.user_id) {
+      await sb.from("club_members").update({ scope: { categories: cats } }).eq("club_id", clubId).eq("user_id", d.user_id);
+    }
+    setBusy(false);
+    setResult({ email: d.email || email, password: d.password_once || "", reused: !!d.reused });
+    onDone();
+  }
+
+  return (
+    <div className="dlg-overlay" onClick={onClose}>
+      <div className="dlg" onClick={(e) => e.stopPropagation()}>
+        <div className="dlg-h">Nuovo accesso staff</div>
+        <div className="dlg-b">
+          {!result ? (
+            <>
+              <label className="fld"><div className="lab">Nome e cognome</div><input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Mario Rossi" /></label>
+              <label className="fld"><div className="lab">Email</div><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+              <label className="fld"><div className="lab">Ruolo</div>
+                <select value={role} onChange={(e) => setRole(e.target.value)}>
+                  <option value="assistant_coach">Assistente (solo allenamenti ghiaccio)</option>
+                  <option value="coach">Coach di squadra (solo le sue categorie)</option>
+                  <option value="team_manager">Team manager (tutto il club)</option>
+                </select>
+              </label>
+              {role === "coach" && (
+                <div className="fld">
+                  <div className="lab">Categorie della squadra</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {allCats.map((c) => {
+                      const on = cats.includes(c.code);
+                      return (
+                        <button key={c.code} type="button" onClick={() => toggle(c.code)}
+                          style={{ fontSize: 11, padding: "3px 9px", borderRadius: 999, cursor: "pointer",
+                            border: "1px solid " + (on ? "var(--gold)" : "var(--line-soft)"),
+                            background: on ? "rgba(201,165,100,.16)" : "transparent", color: on ? "var(--gold)" : "var(--mut)" }}>
+                          {c.code}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              <div className="err">{err}</div>
+            </>
+          ) : result.reused ? (
+            <p>Esisteva già un account con questa email: l&apos;ho collegato come staff del club.</p>
+          ) : (
+            <>
+              <p>Account creato. Credenziali (mostrate una volta):</p>
+              <div style={{ fontFamily: "var(--font-mono)", fontSize: 13, background: "var(--panel2)", padding: 10, borderRadius: 8 }}>
+                <div>Email: {result.email}</div>
+                <div>Password: {result.password}</div>
+              </div>
+            </>
+          )}
+        </div>
+        <div className="dlg-f">
+          {!result ? (
+            <>
+              <button className="btn ghost" onClick={onClose}>Annulla</button>
+              <button className="btn" onClick={create} disabled={busy}>{busy ? "Creazione…" : "Crea"}</button>
+            </>
+          ) : (
+            <button className="btn" onClick={onClose}>Chiudi</button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -15,7 +15,8 @@ import { LineChart } from "@/app/athlete/charts";
 type Row = any;
 const SRPE = (s: Row): number => (s.srpe != null ? s.srpe : (s.rpe || 0) * (s.duration_min || 0));
 
-export function Energia() {
+export function Energia({ allowedCats = null }: { allowedCats?: string[] | null }) {
+  const inScope = (g: Row) => !allowedCats || allowedCats.includes(g.category) || (g.extra_categories || []).some((c: string) => allowedCats!.includes(c));
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [sess, setSess] = useState<Row[]>([]);
   const [logs, setLogs] = useState<Row[]>([]);
@@ -35,7 +36,7 @@ export function Energia() {
         sb.from("daily_logs").select("id,goalie_id,log_date,readiness,sleep_hours,sleep_quality,energy_morning,energy_evening,notes,coach_comment"),
         sb.from("absences").select("goalie_id,date_from,date_to,reason"),
       ]);
-      setGoalies(g.data || []);
+      setGoalies((g.data || []).filter(inScope));
       setSess(sf.data || []);
       setLogs(dl.data || []);
       setAbs(ab.data || []);

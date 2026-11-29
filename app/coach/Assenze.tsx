@@ -21,7 +21,8 @@ function reasonKind(r?: string): string {
   return "";
 }
 
-export function Assenze({ userId }: { userId: string }) {
+export function Assenze({ userId, allowedCats = null }: { userId: string; allowedCats?: string[] | null }) {
+  const inScope = (g: Row) => !allowedCats || allowedCats.includes(g.category) || (g.extra_categories || []).some((c: string) => allowedCats!.includes(c));
   const [rows, setRows] = useState<Row[]>([]);
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +36,7 @@ export function Assenze({ userId }: { userId: string }) {
       sb.from("goalies").select("id,full_name,last_name,category,owner_id").is("merged_into", null).order("full_name"),
     ]);
     setRows(ab.data || []);
-    setGoalies(g.data || []);
+    setGoalies((g.data || []).filter(inScope));
     setLoading(false);
   }
   useEffect(() => {

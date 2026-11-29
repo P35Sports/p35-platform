@@ -5,7 +5,7 @@
    resto dei tab come segnaposto. Letture/scritture sul DB esistente.
    ============================================================ */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Wordmark } from "@/app/components/Wordmark";
 import { sb } from "./sb";
 import { Calendario } from "./Calendario";
@@ -38,6 +38,23 @@ const TABS = [
 
 export function CoachApp({ userId, userEmail }: { userId: string; userEmail: string }) {
   const [tab, setTab] = useState("cal");
+  const [role, setRole] = useState<string>("");
+  const [allowedCats, setAllowedCats] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    sb.from("club_members").select("role, scope").eq("user_id", userId)
+      .in("role", ["head_coach", "team_manager", "coach"]).maybeSingle()
+      .then(({ data }: { data: { role: string; scope: Record<string, unknown> | null } | null }) => {
+        const r = data?.role || "";
+        setRole(r);
+        const cats = (data?.scope as { categories?: string[] } | null)?.categories;
+        setAllowedCats(r === "coach" && Array.isArray(cats) && cats.length ? cats : null);
+      });
+  }, [userId]);
+
+  const isHead = role === "head_coach" || role === "team_manager";
+  // Il coach di squadra non gestisce staff; nasconde il tab Staff.
+  const tabs = TABS.filter((t) => t.v !== "staff" || isHead);
 
   async function signOut() {
     await sb.auth.signOut();
@@ -49,7 +66,7 @@ export function CoachApp({ userId, userEmail }: { userId: string; userEmail: str
       <div className="coach-head">
         <Wordmark section="PLANNING" />
         <div className="coach-tabs">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.v}
               className={"coach-tab" + (tab === t.v ? " active" : "")}
@@ -64,18 +81,18 @@ export function CoachApp({ userId, userEmail }: { userId: string; userEmail: str
         <button className="btn ghost sm" onClick={signOut}>Esci</button>
       </div>
 
-      {tab === "cal" && <Calendario userId={userId} />}
-      {tab === "energia" && <Energia />}
-      {tab === "goalies" && <Roster userId={userId} />}
-      {tab === "gruppi" && <Gruppi userId={userId} />}
-      {tab === "staff" && <StaffCoach userId={userId} />}
-      {tab === "pres" && <Presenze userId={userId} />}
-      {tab === "abs" && <Assenze userId={userId} />}
-      {tab === "partite" && <Partite userId={userId} />}
-      {tab === "myprog" && <MyProgram />}
+      {tab === "cal" && <Calendario userId={userId} allowedCats={allowedCats} />}
+      {tab === "energia" && <Energia allowedCats={allowedCats} />}
+      {tab === "goalies" && <Roster userId={userId} allowedCats={allowedCats} />}
+      {tab === "gruppi" && <Gruppi userId={userId} allowedCats={allowedCats} />}
+      {tab === "staff" && isHead && <StaffCoach userId={userId} />}
+      {tab === "pres" && <Presenze userId={userId} allowedCats={allowedCats} />}
+      {tab === "abs" && <Assenze userId={userId} allowedCats={allowedCats} />}
+      {tab === "partite" && <Partite userId={userId} allowedCats={allowedCats} />}
+      {tab === "myprog" && <MyProgram allowedCats={allowedCats} />}
       {tab === "risorse" && <RisorseCoach userId={userId} />}
       {tab === "profilo" && <ProfiloCoach userId={userId} userEmail={userEmail} />}
-      {tab === "stagione" && <Season userId={userId} />}
+      {tab === "stagione" && <Season userId={userId} allowedCats={allowedCats} />}
     </div>
   );
 }

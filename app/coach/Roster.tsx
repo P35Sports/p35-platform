@@ -26,7 +26,8 @@ function etaOf(g: Row): number | null {
   return null;
 }
 
-export function Roster({ userId }: { userId: string }) {
+export function Roster({ userId, allowedCats = null }: { userId: string; allowedCats?: string[] | null }) {
+  const inScope = (g: Row) => !allowedCats || allowedCats.includes(g.category) || (g.extra_categories || []).some((c: string) => allowedCats!.includes(c));
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
@@ -40,7 +41,7 @@ export function Roster({ userId }: { userId: string }) {
       .is("merged_into", null)
       .order("last_name")
       .then(({ data }: { data: Row[] | null }) => {
-        setGoalies(data || []);
+        setGoalies((data || []).filter(inScope));
         setLoading(false);
       });
   }, []);

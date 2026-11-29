@@ -32,7 +32,7 @@ function reasonState(reason: string): StKey {
   return "assente";
 }
 
-export function PresenzeMatrix() {
+export function PresenzeMatrix({ allowedCats = null }: { allowedCats?: string[] | null }) {
   const [cat, setCat] = useState("");
   const [cats, setCats] = useState<string[]>([]);
   const [period, setPeriod] = useState<"week" | "month">("week");
@@ -51,8 +51,9 @@ export function PresenzeMatrix() {
     ]).then(([g, r]) => {
       setGoalies(g.data || []);
       setCdr(r.data || []);
-      // categorie = gruppi con roster di allenamento
-      const arr = [...new Set((r.data || []).filter((x: Row) => x.for_training).map((x: Row) => x.category))].sort() as string[];
+      // categorie = gruppi con roster di allenamento (scope coach se presente)
+      const arr = ([...new Set((r.data || []).filter((x: Row) => x.for_training).map((x: Row) => x.category))] as string[])
+        .filter((c) => !allowedCats || allowedCats.includes(c)).sort();
       setCats(arr);
       if (!cat && arr.length) setCat(arr[0]);
     });

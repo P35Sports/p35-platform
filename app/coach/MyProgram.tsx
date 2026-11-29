@@ -8,7 +8,7 @@ import { sb } from "./sb";
 
 type Row = any;
 
-export function MyProgram() {
+export function MyProgram({ allowedCats = null }: { allowedCats?: string[] | null }) {
   const [from, setFrom] = useState(ymd(new Date()));
   const [to, setTo] = useState(ymd(addDays(new Date(), 7)));
   const [events, setEvents] = useState<Row[]>([]);
@@ -23,9 +23,10 @@ export function MyProgram() {
       .lte("event_date", to)
       .order("event_date")
       .order("start_time");
-    setEvents(data || []);
+    const scoped = (data || []).filter((e: Row) => !allowedCats || (!!e.category && allowedCats.includes(e.category)));
+    setEvents(scoped);
     setLoading(false);
-  }, [from, to]);
+  }, [from, to, allowedCats]);
 
   useEffect(() => { load(); }, [load]);
 

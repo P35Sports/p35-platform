@@ -13,7 +13,9 @@ import { sb } from "./sb";
 
 type Row = any;
 
-export function Partite({ userId }: { userId: string }) {
+export function Partite({ userId, allowedCats = null }: { userId: string; allowedCats?: string[] | null }) {
+  const inScope = (g: Row) => !allowedCats || allowedCats.includes(g.category) || (g.extra_categories || []).some((c: string) => allowedCats!.includes(c));
+  const catOk = (c?: string | null) => !allowedCats || (!!c && allowedCats.includes(c));
   const [weekStart, setWeekStart] = useState<Date>(startOfWeek(new Date()));
   const [events, setEvents] = useState<Row[]>([]);
   const [goalies, setGoalies] = useState<Row[]>([]);
@@ -31,8 +33,8 @@ export function Partite({ userId }: { userId: string }) {
     ]);
     const { data: cdrData } = await sb.from("category_default_roster").select("category,goalie_id,for_match");
     setCdr(cdrData || []);
-    setEvents(ev.data || []);
-    setGoalies(g.data || []);
+    setEvents((ev.data || []).filter((e: Row) => !allowedCats || catOk(e.category)));
+    setGoalies((g.data || []).filter(inScope));
     const gameIds = (ev.data || []).filter((e: Row) => e.event_type === "partita").map((e: Row) => e.id);
     if (gameIds.length) {
       const { data: inc } = await sb.from("goalie_event_incl").select("goalie_id,event_id").in("event_id", gameIds);

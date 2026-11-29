@@ -15,7 +15,9 @@ import { PresenzeMatrix } from "./PresenzeMatrix";
 type Row = any;
 const TRAIN = ["allenamento", "palestra", "partita"];
 
-export function Presenze({ userId }: { userId: string }) {
+export function Presenze({ userId, allowedCats = null }: { userId: string; allowedCats?: string[] | null }) {
+  const inScope = (g: Row) => !allowedCats || allowedCats.includes(g.category) || (g.extra_categories || []).some((c: string) => allowedCats!.includes(c));
+  const catOk = (c?: string | null) => !allowedCats || (!!c && allowedCats.includes(c));
   const [weekStart, setWeekStart] = useState<Date>(startOfWeek(new Date()));
   const [events, setEvents] = useState<Row[]>([]);
   const [goalies, setGoalies] = useState<Row[]>([]);
@@ -36,9 +38,9 @@ export function Presenze({ userId }: { userId: string }) {
       sb.from("absences").select("goalie_id,date_from,date_to,reason").lte("date_from", ymd(weekEnd)).gte("date_to", ymd(weekStart)),
       sb.from("category_default_roster").select("category,goalie_id,for_training,for_match"),
     ]);
-    const evs = (ev.data || []).filter((e: Row) => TRAIN.includes(e.event_type));
+    const evs = (ev.data || []).filter((e: Row) => TRAIN.includes(e.event_type) && (!allowedCats || catOk(e.category)));
     setEvents(evs);
-    setGoalies(g.data || []);
+    setGoalies((g.data || []).filter(inScope));
     setAbsences(ab.data || []);
     setCdr(r.data || []);
     const ids = evs.map((e: Row) => e.id);
@@ -107,7 +109,7 @@ export function Presenze({ userId }: { userId: string }) {
       </div>
 
       {view === "matrice" ? (
-        <PresenzeMatrix />
+        <PresenzeMatrix allowedCats={allowedCats} />
       ) : (
       <>
       <div className="card">

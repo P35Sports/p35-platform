@@ -18,7 +18,8 @@ const EV_TYPES = [
   ["altro", "Altro"],
 ];
 
-export function Calendario({ userId }: { userId: string }) {
+export function Calendario({ userId, allowedCats = null }: { userId: string; allowedCats?: string[] | null }) {
+  const catOk = (c?: string | null) => !allowedCats || (!!c && allowedCats.includes(c));
   const [weekStart, setWeekStart] = useState<Date>(startOfWeek(new Date()));
   const [events, setEvents] = useState<Row[]>([]);
   const [goalies, setGoalies] = useState<Row[]>([]);
@@ -70,12 +71,13 @@ export function Calendario({ userId }: { userId: string }) {
     const set = new Set<string>();
     goalies.forEach((g) => g.category && set.add(g.category));
     events.forEach((e) => e.category && set.add(e.category));
-    return [...set].sort();
-  }, [goalies, events]);
+    return [...set].filter((c) => catOk(c)).sort();
+  }, [goalies, events]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selGoalie = goalies.find((g) => g.id === fGoalie);
 
   const shown = events.filter((e) => {
+    if (allowedCats && !catOk(e.category)) return false;
     if (fType && e.event_type !== fType) return false;
     if (fCat && e.category !== fCat) return false;
     if (fGoalie) {
@@ -115,7 +117,7 @@ export function Calendario({ userId }: { userId: string }) {
             Portiere
             <select value={fGoalie} onChange={(e) => setFGoalie(e.target.value)}>
               <option value="">— tutti —</option>
-              {goalies.map((g) => (
+              {goalies.filter((g) => !allowedCats || catOk(g.category) || (g.extra_categories || []).some((c: string) => catOk(c))).map((g) => (
                 <option key={g.id} value={g.id}>{g.full_name || g.last_name}</option>
               ))}
             </select>
