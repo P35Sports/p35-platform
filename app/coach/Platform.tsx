@@ -272,12 +272,6 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
             <Kpi label="Partite" value={String(mine.length)} />
             <Kpi label="Overall (media)" value={myOverall != null ? myOverall.toFixed(2) : "—"} sub={benchOverall != null ? `cat. ${benchOverall.toFixed(2)}` : undefined} />
             <Kpi label="vs categoria" value={myOverall != null && benchOverall != null ? (myOverall - benchOverall >= 0 ? "+" : "") + (myOverall - benchOverall).toFixed(2) : "—"} good={myOverall != null && benchOverall != null ? myOverall >= benchOverall : undefined} />
-            {(() => { const ln = mine.find((r) => r.note && String(r.note).trim()); return ln ? (
-              <div style={{ flex: "1 1 220px", minWidth: 200, borderLeft: "1px solid var(--line-soft)", paddingLeft: 14 }}>
-                <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".4px" }}>Nota recente · {ln.session_date}{ln.overall_rating != null ? ` · overall ${ln.overall_rating}` : ""}</div>
-                <div style={{ fontSize: 13, marginTop: 2 }}>{ln.note}</div>
-              </div>
-            ) : null; })()}
           </div>
 
           <div className="card">
@@ -310,29 +304,47 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
             </div>
           </div>
 
-          <div className="card">
-            <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Partite valutate</h3>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead>
-                <tr style={{ textAlign: "left", color: "var(--mut)", fontSize: 11, textTransform: "uppercase" }}>
-                  <th style={{ padding: "4px" }}>Data</th><th style={{ padding: "4px" }}>Avversario</th><th style={{ padding: "4px", textAlign: "center" }}>Overall</th><th style={{ padding: "4px" }}>Nota</th>
-                </tr>
-              </thead>
-              <tbody>
-                {mine.slice(0, 20).map((r) => (
-                  <tr key={r.id} style={{ borderTop: "1px solid var(--line-soft)" }}>
-                    <td style={{ padding: "5px 4px", whiteSpace: "nowrap" }}>{r.session_date}</td>
-                    <td style={{ padding: "5px 4px" }}>{r.opponent || "—"}</td>
-                    <td style={{ padding: "5px 4px", textAlign: "center", fontWeight: 700 }}>{r.overall_rating ?? "—"}</td>
-                    <td style={{ padding: "5px 4px", color: "var(--mut)" }}>{r.note || ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <h3 style={{ margin: "4px 2px 0", fontSize: 15 }}>Partita per partita</h3>
+          {mine.slice(0, 25).map((r) => (
+            <MatchSPCard key={r.id} r={r} benchAvg={benchAvg} />
+          ))}
         </>
       )}
     </section>
+  );
+}
+
+// Scheda SP di una singola partita: barre skill vs benchmark + nota (stile planner).
+function MatchSPCard({ r, benchAvg }: { r: Row; benchAvg: Record<string, number | null> }) {
+  return (
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
+        <h4 style={{ margin: 0 }}>{r.session_date} · {r.opponent || "?"}</h4>
+        {r.overall_rating != null && <span style={{ fontSize: 13 }}>Overall <b style={{ color: "var(--gold)" }}>{Number(r.overall_rating).toFixed(1)}</b> / 5</span>}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: "2px 18px", marginTop: 8 }}>
+        {SKILLS.map(([k, name]) => {
+          const v = r[k] != null ? Number(r[k]) : null;
+          const b = benchAvg[k];
+          return (
+            <div key={k} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, padding: "2px 0" }}>
+              <span style={{ width: 80, color: "var(--mut)" }}>{name}</span>
+              <div style={{ position: "relative", flex: 1, height: 7, background: "var(--panel2)", borderRadius: 4 }}>
+                <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${v != null ? (v / 5) * 100 : 0}%`, background: "var(--gold)", borderRadius: 4 }} />
+                {b != null && <div style={{ position: "absolute", left: `${(b / 5) * 100}%`, top: -2, bottom: -2, width: 2, background: "#6f93c0" }} title="benchmark" />}
+              </div>
+              <span style={{ width: 26, textAlign: "right", fontWeight: 700 }}>{v != null ? v.toFixed(1) : "—"}</span>
+            </div>
+          );
+        })}
+      </div>
+      {r.note && String(r.note).trim() && (
+        <div style={{ marginTop: 8, fontSize: 13, borderTop: "1px solid var(--line-soft)", paddingTop: 6 }}>
+          <span className="muted" style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: ".06em" }}>📝 Nota</span>
+          <div style={{ marginTop: 2 }}>{r.note}</div>
+        </div>
+      )}
+    </div>
   );
 }
 
