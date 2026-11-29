@@ -46,7 +46,7 @@ function gxgcTag(v: number | null): [string, string] | null {
 export function Platform({ allowedCats = null }: { allowedCats?: string[] | null }) {
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [gid, setGid] = useState("");
-  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap">("sp");
+  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap" | "rankings">("sp");
   const [period, setPeriod] = useState<"season" | "d90" | "all">("season");
   const [mine, setMine] = useState<Row[]>([]);   // sessioni SP del portiere
   const [benchRows, setBenchRows] = useState<Row[]>([]); // sessioni SP categoria (benchmark)
@@ -158,12 +158,15 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
             <button className={"btn sm" + (mode === "sp" ? "" : " ghost")} onClick={() => setMode("sp")}>SP (skill)</button>
             <button className={"btn sm" + (mode === "onice" ? "" : " ghost")} onClick={() => setMode("onice")}>On-ice (partite)</button>
             <button className={"btn sm" + (mode === "shotmap" ? "" : " ghost")} onClick={() => setMode("shotmap")}>Shot map</button>
+            <button className={"btn sm" + (mode === "rankings" ? "" : " ghost")} onClick={() => setMode("rankings")}>Rankings</button>
             <button className={"btn sm" + (mode === "report" ? "" : " ghost")} onClick={() => setMode("report")}>Report scout</button>
           </div>
         </div>
       </div>
 
-      {!gid ? (
+      {mode === "rankings" ? (
+        <Rankings goalies={goalies} fromDate={fromDate} highlightGid={gid} />
+      ) : !gid ? (
         <div className="card muted">Seleziona un portiere per vedere il profilo SP.</div>
       ) : loading ? (
         <div className="card muted">Caricamento…</div>
@@ -285,6 +288,96 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         </>
       )}
     </section>
+  );
+}
+
+function Rankings({ goalies, fromDate, highlightGid }: { goalies: Row[]; fromDate: string; highlightGid: string }) {
+  const cats = useMemo(() => [...new Set(goalies.map((g) => g.category).filter(Boolean))].sort(), [goalies]);
+  const [cat, setCat] = useState("");
+  const [metric, setMetric] = useState<"svg" | "gsaa" | "gxgc" | "ga">("svg");
+  const [minG, setMinG] = useState(3);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => { if (!cat && cats.length) setCat(cats[0]); }, [cats, cat]);
+
+  useEffect(() => {
+    if (!cat) { setRows([]); return; }
+    setLoading(true);
+    sb.from("goalie_lab_metrics").select("goalie_id,sv_n,gsaa,gxgc,goals_against").eq("category", cat).gte("game_date", fromDate)
+      .then(({ data }: { data: Row[] | null }) => { setRows(data || []); setLoading(false); });
+  }, [cat, fromDate]);
+
+  const nameOf = (id: string) => { const g = goalies.find((x) => x.id === id); return g ? (g.full_name || g.last_name) : "—"; };
+
+  const METRICS: Record<string, { label: string; higher: boolean; fmt: (v: number | null) => string; calc: (rs: Row[]) => number | null }> = {
+    svg: { label: "SVG%", higher: true, fmt: (v) => pc(v), calc: (rs) => avg(rs, "sv_n") },
+    gsaa: { label: "GSAA totale", higher: true, fmt: (v) => v != null ? v.toFixed(2) : "—", calc: (rs) => rs.length ? rs.reduce((a, r) => a + (r.gsaa != null ? Number(r.gsaa) : 0), 0) : null },
+    gxgc: { label: "GxGC medio", higher: true, fmt: (v) => v != null ? v.toFixed(2) : "—", calc: (rs) => avg(rs, "gxgc") },
+    ga: { label: "GA / gara", higher: false, fmt: (v) => v != null ? v.toFixed(2) : "—", calc: (rs) => avg(rs, "goals_against") },
+  };
+  const M = METRICS[metric];
+
+  const ranked = useMemo(() => {
+    const by: Record<string, Row[]> = {};
+    rows.forEach((r) => (by[r.goalie_id] ||= []).push(r));
+    return Object.entries(by)
+      .map(([id, rs]) => ({ id, n: rs.length, val: M.calc(rs) }))
+      .filter((x) => x.n >= minG && x.val != null)
+      .sort((a, b) => M.higher ? (b.val! - a.val!) : (a.val! - b.val!));
+  }, [rows, metric, minG]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <>
+      <div className="card">
+        <div className="toolbar">
+          <label className="fld">Categoria
+            <select value={cat} onChange={(e) => setCat(e.target.value)}>
+              {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+          <label className="fld">Metrica
+            <select value={metric} onChange={(e) => setMetric(e.target.value as any)}>
+              <option value="svg">SVG%</option>
+              <option value="gsaa">GSAA totale</option>
+              <option value="gxgc">GxGC medio</option>
+              <option value="ga">GA / gara</option>
+            </select>
+          </label>
+          <label className="fld">Min. partite
+            <input type="number" min={1} max={50} value={minG} onChange={(e) => setMinG(parseInt(e.target.value) || 1)} style={{ width: 60 }} />
+          </label>
+        </div>
+      </div>
+      <div className="card">
+        {loading ? <div className="muted">Caricamento…</div> : ranked.length === 0 ? (
+          <div className="muted">Nessun portiere con almeno {minG} partite in {cat} nel periodo.</div>
+        ) : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead>
+              <tr style={{ textAlign: "left", color: "var(--mut)", fontSize: 11, textTransform: "uppercase" }}>
+                <th style={{ padding: "4px", width: 36 }}>#</th><th style={{ padding: "4px" }}>Portiere</th>
+                <th style={{ padding: "4px", textAlign: "center" }}>Partite</th><th style={{ padding: "4px", textAlign: "right" }}>{M.label}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ranked.map((r, i) => {
+                const hl = r.id === highlightGid;
+                return (
+                  <tr key={r.id} style={{ borderTop: "1px solid var(--line-soft)", background: hl ? "rgba(201,165,100,.14)" : undefined }}>
+                    <td style={{ padding: "5px 4px", fontWeight: 700, color: i < 3 ? "var(--gold)" : "var(--mut)" }}>{i + 1}</td>
+                    <td style={{ padding: "5px 4px", fontWeight: hl ? 800 : 600 }}>{nameOf(r.id)}</td>
+                    <td style={{ padding: "5px 4px", textAlign: "center" }}>{r.n}</td>
+                    <td style={{ padding: "5px 4px", textAlign: "right", fontWeight: 700 }}>{M.fmt(r.val)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>Classifica per {M.label} · {M.higher ? "più alto = meglio" : "più basso = meglio"}. Il portiere selezionato è evidenziato.</div>
+      </div>
+    </>
   );
 }
 
