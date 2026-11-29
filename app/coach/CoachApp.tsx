@@ -20,11 +20,13 @@ import { ProfiloCoach } from "./ProfiloCoach";
 import { Season } from "./Season";
 import { Gruppi } from "./Gruppi";
 import { StaffCoach } from "./StaffCoach";
+import { Platform } from "./Platform";
 
 const TABS = [
   { v: "cal", label: "Calendario" },
   { v: "myprog", label: "Il mio programma" },
   { v: "energia", label: "Energia" },
+  { v: "platform", label: "Platform" },
   { v: "goalies", label: "Lista giocatori" },
   { v: "gruppi", label: "Gruppi" },
   { v: "staff", label: "Staff" },
@@ -83,6 +85,7 @@ export function CoachApp({ userId, userEmail }: { userId: string; userEmail: str
 
       {tab === "cal" && <Calendario userId={userId} allowedCats={allowedCats} />}
       {tab === "energia" && <Energia allowedCats={allowedCats} />}
+      {tab === "platform" && <Platform allowedCats={allowedCats} />}
       {tab === "goalies" && <Roster userId={userId} allowedCats={allowedCats} />}
       {tab === "gruppi" && <Gruppi userId={userId} allowedCats={allowedCats} />}
       {tab === "staff" && isHead && <StaffCoach userId={userId} />}
