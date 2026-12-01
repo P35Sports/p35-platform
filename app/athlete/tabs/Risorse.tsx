@@ -17,7 +17,7 @@ export function RisorseTab({ data }: { data: Data }) {
   const [kind, setKind] = useState("");
   const [q, setQ] = useState("");
   const [loaded, setLoaded] = useState(false);
-  const [diag, setDiag] = useState("");
+  const [diag, setDiag] = useState("in attesa…");
 
   useEffect(() => {
     let active = true;
@@ -77,11 +77,9 @@ export function RisorseTab({ data }: { data: Data }) {
         </div>
 
         <div style={{ marginTop: 12 }}>
-          {loaded && (
-            <div style={{ fontSize: 11, color: diag.startsWith("ERR") ? "#e06b6b" : "var(--mut)", marginBottom: 8, fontFamily: "monospace" }}>
-              diag: {diag}
-            </div>
-          )}
+          <div style={{ fontSize: 11, color: diag.startsWith("ERR") ? "#e06b6b" : "var(--mut)", marginBottom: 8, fontFamily: "monospace" }}>
+            diag v2 · G={String(G.id).slice(0, 8)} · {diag}
+          </div>
           {loaded && list.length === 0 && (
             <div className="muted" style={{ textAlign: "center", padding: "20px 0" }}>
               Nessuna risorsa disponibile.
