@@ -17,18 +17,16 @@ export function RisorseTab({ data }: { data: Data }) {
   const [kind, setKind] = useState("");
   const [q, setQ] = useState("");
   const [loaded, setLoaded] = useState(false);
-  const [diag, setDiag] = useState("in attesa…");
 
   useEffect(() => {
     let active = true;
     sb.from("goalie_resources")
       .select("*")
       .order("created_at", { ascending: false })
-      .then(({ data: rr, error }: { data: Row[] | null; error: { message: string } | null }) => {
+      .then(({ data: rr }: { data: Row[] | null }) => {
         if (!active) return;
         setResources(rr || []);
         setLoaded(true);
-        setDiag(error ? "ERR: " + error.message : `ok ${rr ? rr.length : 0} righe`);
       });
     return () => {
       active = false;
@@ -77,9 +75,6 @@ export function RisorseTab({ data }: { data: Data }) {
         </div>
 
         <div style={{ marginTop: 12 }}>
-          <div style={{ fontSize: 11, color: diag.startsWith("ERR") ? "#e06b6b" : "var(--mut)", marginBottom: 8, fontFamily: "monospace" }}>
-            diag v2 · G={String(G.id).slice(0, 8)} · {diag}
-          </div>
           {loaded && list.length === 0 && (
             <div className="muted" style={{ textAlign: "center", padding: "20px 0" }}>
               Nessuna risorsa disponibile.
