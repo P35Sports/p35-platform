@@ -12,6 +12,7 @@ import { ymd, addDays } from "@/lib/dates";
 import { RadarChart, LineChart } from "@/app/athlete/charts";
 import { Scatter, Line } from "react-chartjs-2";
 import { sb } from "./sb";
+import { ShotDynamics } from "./ShotDynamics";
 
 type Row = any;
 
@@ -47,7 +48,7 @@ function gxgcTag(v: number | null): [string, string] | null {
 export function Platform({ allowedCats = null }: { allowedCats?: string[] | null }) {
   const [goalies, setGoalies] = useState<Row[]>([]);
   const [gid, setGid] = useState("");
-  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap" | "rankings" | "spanalysis" | "h2h" | "valmatch">("sp");
+  const [mode, setMode] = useState<"sp" | "onice" | "report" | "shotmap" | "rankings" | "spanalysis" | "h2h" | "valmatch" | "catdyn">("sp");
   const [period, setPeriod] = useState<"season" | "d90" | "all">("season");
   const [mine, setMine] = useState<Row[]>([]);   // sessioni SP del portiere
   const [benchRows, setBenchRows] = useState<Row[]>([]); // sessioni SP categoria (benchmark)
@@ -189,6 +190,7 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
             <button className={"btn sm" + (mode === "shotmap" ? "" : " ghost")} onClick={() => setMode("shotmap")}>Shot map</button>
             <button className={"btn sm" + (mode === "rankings" ? "" : " ghost")} onClick={() => setMode("rankings")}>Rankings</button>
             <button className={"btn sm" + (mode === "h2h" ? "" : " ghost")} onClick={() => setMode("h2h")}>H2H</button>
+            <button className={"btn sm" + (mode === "catdyn" ? "" : " ghost")} onClick={() => setMode("catdyn")}>Shot dynamics</button>
             <button className={"btn sm" + (mode === "report" ? "" : " ghost")} onClick={() => setMode("report")}>Report scout</button>
           </div>
         </div>
@@ -198,6 +200,8 @@ export function Platform({ allowedCats = null }: { allowedCats?: string[] | null
         <Rankings goalies={goalies} fromDate={fromDate} highlightGid={gid} />
       ) : mode === "h2h" ? (
         <H2H goalies={goalies} fromDate={fromDate} defaultA={gid} />
+      ) : mode === "catdyn" ? (
+        <ShotDynamics allowedCats={allowedCats} />
       ) : !gid ? (
         <div className="card muted">Seleziona un portiere per vedere il profilo SP.</div>
       ) : loading ? (
