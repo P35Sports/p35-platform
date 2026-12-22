@@ -10,6 +10,7 @@ import { Wordmark } from "@/app/components/Wordmark";
 import { sb } from "./sb";
 import { Calendario } from "./Calendario";
 import { Energia } from "./Energia";
+import { CoachPalestra } from "./CoachPalestra";
 import { Roster } from "./Roster";
 import { Presenze } from "./Presenze";
 import { Assenze } from "./Assenze";
@@ -28,6 +29,7 @@ const TABS = [
   { v: "myprog", label: "Il mio programma" },
   { v: "panoramica", label: "Panoramica" },
   { v: "energia", label: "Energia" },
+  { v: "palestra", label: "Palestra" },
   { v: "platform", label: "Platform" },
   { v: "goalies", label: "Lista giocatori" },
   { v: "gruppi", label: "Gruppi" },
@@ -88,6 +90,7 @@ export function CoachApp({ userId, userEmail }: { userId: string; userEmail: str
       {tab === "cal" && <Calendario userId={userId} allowedCats={allowedCats} />}
       {tab === "panoramica" && <Panoramica allowedCats={allowedCats} />}
       {tab === "energia" && <Energia allowedCats={allowedCats} />}
+      {tab === "palestra" && <CoachPalestra allowedCats={allowedCats} />}
       {tab === "platform" && <Platform allowedCats={allowedCats} />}
       {tab === "goalies" && <Roster userId={userId} allowedCats={allowedCats} />}
       {tab === "gruppi" && <Gruppi userId={userId} allowedCats={allowedCats} />}
