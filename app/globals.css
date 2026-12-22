@@ -653,6 +653,99 @@ details.extra[open] summary::before {
   padding-bottom: 84px;
 }
 
+/* ============================================================
+   P35 Journal — "tech skin" (SCOPED: solo .athlete-body)
+   Look più tecnologico/futuribile, coerente su tutti i tab.
+   Non tocca l'app coach: ridefinisce i token solo qui dentro.
+   ============================================================ */
+.athlete-body {
+  --tech: #37e5d4;
+  --tech-dim: rgba(55, 229, 212, 0.14);
+  --line: rgba(55, 229, 212, 0.18);
+  --line-soft: rgba(120, 200, 220, 0.08);
+  --radius: 6px;
+  --radius-sm: 5px;
+  /* griglia tech + bagliore brand */
+  background:
+    linear-gradient(rgba(55, 229, 212, 0.035) 1px, transparent 1px) 0 0 / 100% 36px,
+    linear-gradient(90deg, rgba(55, 229, 212, 0.035) 1px, transparent 1px) 0 0 / 36px 100%,
+    radial-gradient(1000px 520px at 100% -12%, rgba(201, 165, 100, 0.06), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+/* titoli: mono maiuscoletto spaziato + bracket tech */
+.athlete-body h2 {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.athlete-body h2::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-left: 2px solid var(--tech);
+  border-top: 2px solid var(--tech);
+}
+/* card = pannello strumento: hairline cool + filetto tech in alto */
+.athlete-body .card {
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(55, 229, 212, 0.045), transparent 44%), var(--panel);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 10px 30px rgba(0, 0, 0, 0.35);
+  position: relative;
+}
+.athlete-body .card::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--tech), transparent);
+  opacity: 0.45;
+}
+/* numeri/meta in mono */
+.athlete-body .muted {
+  font-family: var(--font-mono);
+}
+/* input: focus con bagliore tech */
+.athlete-body input:focus,
+.athlete-body select:focus,
+.athlete-body textarea:focus {
+  border-color: var(--tech);
+  box-shadow: 0 0 0 3px var(--tech-dim);
+  outline: none;
+}
+/* ghost button: hover/active tech */
+.athlete-body .btn.ghost:hover {
+  border-color: var(--tech);
+  color: var(--tech);
+}
+/* grafici: cornice strumento */
+.athlete-body .chartbox {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  padding: 8px 6px 4px;
+  background: rgba(55, 229, 212, 0.02);
+}
+/* tabbar: attivo con bagliore tech */
+.athlete-body .tabbar {
+  border-top: 1px solid var(--line);
+  background: rgba(9, 15, 19, 0.9);
+}
+.athlete-body .tabbar button.active {
+  color: var(--tech);
+}
+.athlete-body .tabbar button.active::before {
+  background: var(--tech);
+  width: 34px;
+  box-shadow: 0 0 10px var(--tech), 0 0 4px var(--tech);
+}
+
 /* ---- Game cards (vista partite, stile chiaro) ---- */
 .wix-card {
   background: #f3eee2;

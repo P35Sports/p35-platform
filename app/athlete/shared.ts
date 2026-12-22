@@ -15,6 +15,7 @@ export interface Data {
   ALOGS: Row[];
   AOVER: Row[];
   ABS_LIST: Row[];
+  SX: Row[];
 }
 
 export function ageGAx(cat?: string | null): string | null {
