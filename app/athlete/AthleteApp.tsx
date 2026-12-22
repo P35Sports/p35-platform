@@ -18,11 +18,13 @@ import { TestTab } from "./tabs/Test";
 import { RisorseTab } from "./tabs/Risorse";
 import { ProfiloTab } from "./tabs/Profilo";
 import { StatisticheTab } from "./tabs/Statistiche";
+import { PalestraTab } from "./tabs/Palestra";
 
 const TABS = [
   { v: "oggi", ic: "📅", label: "Oggi" },
   { v: "prog", ic: "🗓️", label: "Programma" },
   { v: "diario", ic: "📝", label: "Diario" },
+  { v: "palestra", ic: "🏋️", label: "Palestra" },
   { v: "valuta", ic: "⭐", label: "Valutaz." },
   { v: "test", ic: "💪", label: "Test" },
   { v: "stats", ic: "📊", label: "Statistiche" },
@@ -53,7 +55,7 @@ export function AthleteApp({
       setNotLinked(true);
       return;
     }
-    const [ev, sf, sc, ho, ex, ch, dl, aov, ab] = await Promise.all([
+    const [ev, sf, sc, ho, ex, ch, dl, aov, ab, sx, pr] = await Promise.all([
       sb.from("calendar_events").select("*").order("event_date").order("start_time"),
       sb.from("session_feedback").select("*").eq("goalie_id", g.id),
       sb.from("school_blocks").select("*").eq("goalie_id", g.id),
@@ -63,6 +65,8 @@ export function AthleteApp({
       sb.from("daily_logs").select("log_date").eq("goalie_id", g.id).order("log_date", { ascending: false }).limit(120),
       sb.from("goalie_cat_overrides").select("mode,category,date_from,date_to").eq("goalie_id", g.id),
       sb.from("absences").select("*").eq("goalie_id", g.id).order("date_from", { ascending: false }),
+      sb.from("session_exercises").select("*").eq("goalie_id", g.id).order("session_date", { ascending: false }),
+      sb.from("exercise_presets").select("*").eq("goalie_id", g.id).order("sort_order"),
     ]);
     setData({
       G: g,
@@ -75,6 +79,8 @@ export function AthleteApp({
       ALOGS: dl.data || [],
       AOVER: aov.data || [],
       ABS_LIST: ab.data || [],
+      SX: sx.data || [],
+      PRESETS: pr.data || [],
     });
   }, [userId]);
 
@@ -117,6 +123,7 @@ export function AthleteApp({
           {tab === "oggi" && <OggiTab data={data} goDiario={() => setTab("diario")} />}
           {tab === "prog" && <ProgrammaTab data={data} reload={load} />}
           {tab === "diario" && <DiarioTab data={data} reload={load} />}
+          {tab === "palestra" && <PalestraTab data={data} reload={load} />}
           {tab === "valuta" && <ValutazioniTab data={data} />}
           {tab === "test" && <TestTab data={data} />}
           {tab === "risorse" && <RisorseTab data={data} />}

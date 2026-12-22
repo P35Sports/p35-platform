@@ -80,10 +80,12 @@ export function RadarChart({
   labels,
   datasets,
   height = 280,
+  rMax = 5,
 }: {
   labels: string[];
   datasets: any[];
   height?: number;
+  rMax?: number;
 }) {
   return (
     <div className="chartbox radar" style={{ position: "relative", height, width: "100%" }}>
@@ -96,8 +98,8 @@ export function RadarChart({
           scales: {
             r: {
               min: 0,
-              max: 5,
-              ticks: { display: false, stepSize: 1 },
+              max: rMax,
+              ticks: { display: false },
               grid: { color: "#27405f" },
               angleLines: { color: "#27405f" },
               pointLabels: { color: AXIS, font: { size: 10 } },
