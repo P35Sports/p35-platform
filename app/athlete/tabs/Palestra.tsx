@@ -43,6 +43,7 @@ const emptyLine = (): Line => ({ area: "", name: "", sets: "", reps: "", kg: "" 
 export function PalestraTab({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const G = data.G;
   const SX: Row[] = data.SX || [];
+  const PRESETS: Row[] = data.PRESETS || [];
 
   const [date, setDate] = useState<string>(ymd(new Date()));
   const [rpe, setRpe] = useState<number>(6);
@@ -66,6 +67,55 @@ export function PalestraTab({ data, reload }: { data: Data; reload: () => Promis
   }
   function removeLine(i: number) {
     setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls));
+  }
+
+  // ---- Preset (template per-atleta): tocca per precompilare ----
+  function applyPreset(p: Row) {
+    const items: Row[] = Array.isArray(p.items) ? p.items : [];
+    if (!items.length) return;
+    setLines(
+      items.map((it) => ({
+        area: it.area || "",
+        name: it.name || "",
+        sets: it.sets != null ? String(it.sets) : "",
+        reps: it.reps != null ? String(it.reps) : "",
+        kg: "",
+      }))
+    );
+    setMsg(`Preset "${p.name}" caricato — inserisci i carichi.`);
+  }
+  async function savePreset() {
+    const filled = lines.filter((l) => l.area);
+    if (!filled.length) {
+      setMsg("Compila almeno un esercizio prima di salvarlo come preset.");
+      return;
+    }
+    const name = typeof window !== "undefined" ? window.prompt("Nome del preset (es. Gym A, Power, Mobilità):") : "";
+    if (!name || !name.trim()) return;
+    const items = filled.map((l) => ({
+      area: l.area,
+      name: l.name.trim() || null,
+      sets: l.sets ? Number(l.sets) : null,
+      reps: l.reps ? Number(l.reps) : null,
+    }));
+    const { error } = await sb
+      .from("exercise_presets")
+      .insert({ owner_id: G.owner_id, goalie_id: G.id, name: name.trim(), items, sort_order: PRESETS.length });
+    if (error) {
+      setMsg("Errore preset: " + error.message);
+      return;
+    }
+    setMsg(`Preset "${name.trim()}" salvato ✓`);
+    await reload();
+  }
+  async function deletePreset(p: Row) {
+    if (typeof window !== "undefined" && !window.confirm(`Eliminare il preset "${p.name}"?`)) return;
+    const { error } = await sb.from("exercise_presets").delete().eq("id", p.id);
+    if (error) {
+      setMsg("Errore: " + error.message);
+      return;
+    }
+    await reload();
   }
 
   async function save() {
@@ -189,6 +239,42 @@ export function PalestraTab({ data, reload }: { data: Data; reload: () => Promis
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
 
+        {PRESETS.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+            {PRESETS.map((p) => (
+              <span
+                key={p.id}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  background: "var(--panel2)",
+                  border: "1px solid var(--line)",
+                  borderRadius: 14,
+                  padding: "4px 6px 4px 11px",
+                  fontSize: 12,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => applyPreset(p)}
+                  style={{ background: "none", border: "none", color: "var(--ink)", cursor: "pointer", font: "inherit", padding: 0 }}
+                >
+                  {p.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deletePreset(p)}
+                  aria-label="Elimina preset"
+                  style={{ background: "none", border: "none", color: "var(--mut)", cursor: "pointer", padding: "0 2px" }}
+                >
+                  ✕
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
         {lines.map((l, i) => (
           <div
             key={i}
@@ -256,9 +342,14 @@ export function PalestraTab({ data, reload }: { data: Data; reload: () => Promis
           ))}
         </datalist>
 
-        <button type="button" className="btn ghost sm" onClick={addLine} style={{ marginBottom: 10 }}>
-          + Aggiungi esercizio
-        </button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+          <button type="button" className="btn ghost sm" onClick={addLine}>
+            + Aggiungi esercizio
+          </button>
+          <button type="button" className="btn ghost sm" onClick={savePreset}>
+            ★ Salva come preset
+          </button>
+        </div>
 
         <label className="fld" style={{ margin: "8px 0 6px" }}>
           <div className="lab">

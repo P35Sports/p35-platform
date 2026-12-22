@@ -55,7 +55,7 @@ export function AthleteApp({
       setNotLinked(true);
       return;
     }
-    const [ev, sf, sc, ho, ex, ch, dl, aov, ab, sx] = await Promise.all([
+    const [ev, sf, sc, ho, ex, ch, dl, aov, ab, sx, pr] = await Promise.all([
       sb.from("calendar_events").select("*").order("event_date").order("start_time"),
       sb.from("session_feedback").select("*").eq("goalie_id", g.id),
       sb.from("school_blocks").select("*").eq("goalie_id", g.id),
@@ -66,6 +66,7 @@ export function AthleteApp({
       sb.from("goalie_cat_overrides").select("mode,category,date_from,date_to").eq("goalie_id", g.id),
       sb.from("absences").select("*").eq("goalie_id", g.id).order("date_from", { ascending: false }),
       sb.from("session_exercises").select("*").eq("goalie_id", g.id).order("session_date", { ascending: false }),
+      sb.from("exercise_presets").select("*").eq("goalie_id", g.id).order("sort_order"),
     ]);
     setData({
       G: g,
@@ -79,6 +80,7 @@ export function AthleteApp({
       AOVER: aov.data || [],
       ABS_LIST: ab.data || [],
       SX: sx.data || [],
+      PRESETS: pr.data || [],
     });
   }, [userId]);
 
